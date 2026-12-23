@@ -153,6 +153,8 @@ activemq-data/
 .env
 .envrc
 .venv
+/data/local/
+/runs/
 env/
 venv/
 ENV/

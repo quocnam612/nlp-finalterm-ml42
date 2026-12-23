@@ -1,0 +1,28 @@
+[project]
+name = "nlp-finalterm-ml42"
+version = "0.1.0"
+description = "Multi-hop knowledge graph question answering for ML42"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "ipykernel>=6.29,<8",
+    "nbclient>=0.10,<1",
+    "networkx>=3.4,<4",
+    "scikit-learn>=1.6,<2",
+]
+
+[project.optional-dependencies]
+models = [
+    "sentencepiece>=0.2,<0.3",
+    "torch==2.9.1",
+    "transformers>=4.57,<5",
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
