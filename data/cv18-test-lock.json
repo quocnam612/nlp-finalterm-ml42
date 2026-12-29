@@ -1,0 +1,35 @@
+{
+  "checkpoint_files": {
+    "chat_template.jinja": "6f682162495ec5b39fd9005c01b6aa2a74669379fe967039f1e2cbbe8752369d",
+    "config.json": "d479c427a9ca5295218063d4f9aca4f297ab4ac27487cca7af42c84643d51ef0",
+    "model.safetensors": "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "tokenizer_config.json": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+  },
+  "checkpoint_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+  "cv18_corpus": "806dba8c63b843bb7ebc04d46518fe79e58f4a3f5a394a633832cddd50f5fe9f",
+  "cv18_dataset": "8e5c9c0c3fc2f8b639e4d3f41950d0ec729fcd36c5cc76620a13d729ebaaad8e",
+  "cv18_vi_chanh_pdf": "754a80dec417510ea0817f9102c0a4efd810c1f02abbf7054fc3e0d2bba3c7a3",
+  "pq3h_files": {
+    "3H-kb.txt": "27eb687c67086eb684a43f524cc9560f76f52161e1a038b6be45ff2a24c50374",
+    "PQ-3H.txt": "e0c5da286a830111e18122ad14ac195dc6bf90d42e2ec5c0c96522b51f16c69f"
+  },
+  "repository_files": {
+    "data/cv18-qa-seed.json": "ff1ad41bf0e415d1a26d1f116f8c0c1706d279ee0c499e9a8971d4e476840c4f",
+    "data/cv18-test-passages.tsv": "bdc154a3a5c5709610190b631182686f2726f15379b727838d277db6019b580d",
+    "docs/final-evaluation-protocol.md": "c29776eaa06516866ee0c507757269b818b34c644fe17c52809abaab8c15225f",
+    "scripts/cv18_experiment.py": "62edc60493b5de79e32bb95261ab433da20411af68d76b1835dbb86e02bfcfe9",
+    "scripts/cv18_final.py": "ae2e7bf31400ee4eeb0c6184955aa12857198be9d21e62a522f7345a011d0b30",
+    "scripts/cv18_qa.py": "4f7b90ad649330496e412421cb95c6ec1ab26b5aa9fc55497283eb8a69380783",
+    "scripts/cv18_shortcuts.py": "f83931f3cfabe8689541205ddb846a45c5442964c64abdeca9a35362120bfa49",
+    "scripts/pq_experiment.py": "0ec7ea258ece7e49f2f9a1f7d47d6fccd3106a5bb2f4c7caeca1d99eea97f375",
+    "scripts/pq_pilot.py": "0ee61de5f6e53d9ab2e45a07e9135103a9c5479e12c2efa0da8599048ba293c9",
+    "uv.lock": "ef3507558373a57239c675928033f7c732c3534b55dd23e56536c67ad0afe977"
+  },
+  "settings": {
+    "batch_size": 32,
+    "candidate_limit": 5,
+    "pq_beam": 2,
+    "pq_seed": 42
+  }
+}
