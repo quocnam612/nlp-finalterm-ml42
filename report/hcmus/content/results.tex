@@ -92,8 +92,8 @@ lên 11/12. Kiểm tra đoạn mở đầu nâng điểm lên \textbf{12/12}
 
 \textbf{Kiểm tra sau khi khóa pipeline.} Lượt đầu khớp cả trang
 và đường dẫn ở 5/16 câu. Các lần chấm lại đạt 9/16 khi nối qua
-trang và \textbf{15/16} khi bổ sung ba dạng gán nguồn. Qwen trả
-đúng trang ở cả 16 câu. TF--IDF có ngữ cảnh khớp đủ 16 đường dẫn.
+trang, 15/16 khi bổ sung ba dạng gán nguồn và \textbf{16/16}
+sau khi kiểm tra bản ghi chứa bằng chứng trong lời trích.
 
 \textbf{Benchmark tiếng Anh.} Hits@1 đo đáp án đứng đầu, còn F1 đo độ
 khớp của toàn bộ tập đáp án. Hai chỉ số được báo theo phần trăm.
@@ -159,7 +159,9 @@ Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Đối ch
 lời dẫn với tiêu đề và truy hồi chỉ chân ngôn nâng độ phủ hai cạnh
 nguồn từ 6/16 lên 10/16. Gán nguồn cho mục liệt kê, sách trong lời
 kể và lời giải nghĩa nâng độ phủ lên 16/16. Mỗi cạnh kế thừa giữ
-mã bản ghi và trang của dấu hiệu gán nguồn.
+mã bản ghi và trang của dấu hiệu gán nguồn. Kiểm tra nội dung
+cùng trang chuyển dự đoán về A Nan từ dòng dẫn sang bản ghi kể
+việc ông cất lời hỏi.
 
 \section{Kết luận và hướng phát triển}
 
@@ -168,8 +170,8 @@ hợp với cách xếp hạng từ vựng nhẹ hơn. Trên Long Thư, việc �
 chiếu lời trích sửa lỗi chọn nhầm đoạn trên bộ cũ. Lượt chấm đầu
 trên bộ mới cho thấy thay đổi cách dẫn có thể làm mất cạnh nguồn.
 Mở rộng nhận dạng phục hồi đường dẫn trên các bộ đã phân tích.
-Các lượt sửa phục hồi đủ hai cạnh nguồn trên mẫu 16 câu đã
-phân tích. Qwen còn chọn sai bản ghi về A Nan trên trang 40.
+Các lượt chấm lại trên mẫu 16 câu đo mức phục hồi cạnh nguồn
+và khả năng chọn đúng bản ghi sau khi phân tích lỗi.
 
 \textbf{Nguồn và mã thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

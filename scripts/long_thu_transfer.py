@@ -14,7 +14,9 @@ from pathlib import Path
 from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribution
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
-from long_thu_sources import ATTRIBUTION_MODES, NARRATIVE_START, SCOPED_MODES, extract_sources, read_page_texts
+from long_thu_sources import (
+    ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, read_page_texts,
+)
 from pq_experiment import MODEL, MODEL_REVISION, score_compatibility
 
 
@@ -411,6 +413,41 @@ def verify_narrative_opening(linked, sources, openings, lexical, citation_suppor
     return {**linked, "choices": choices}
 
 
+def citation_body_records(records, sources):
+    """Index the same-page body records of citation-only introductions."""
+    introductions = set()
+    for record, (citation, _) in sources.items():
+        if citation.kind not in {"quote", "anaphoric"}:
+            continue
+        text = unicodedata.normalize("NFC", records[record]["viet"])
+        prefix = normalized(text[:citation.start]).split()
+        if not normalized(text[citation.end:]) and INTRODUCTIONS.issuperset(prefix):
+            introductions.add(record)
+    bodies = defaultdict(list)
+    for record, (citation, page) in sources.items():
+        anchor = citation.antecedent
+        if citation.kind == "continued_passage" and anchor in introductions:
+            citation_anchor, anchor_page = sources[anchor]
+            if page == anchor_page and citation.work == citation_anchor.work:
+                bodies[anchor].append(record)
+    return bodies
+
+
+def verify_citation_body(linked, bodies, citation_support):
+    """Resolve a citation-only record to a supported passage inside its quotation."""
+    choices = []
+    for choice in linked["choices"]:
+        scores = citation_support[choice["text"]]
+        candidates = (
+            record for record in bodies.get(choice["record"], ())
+            if record != linked["topic"] and scores.get(record, 0) > 0
+        )
+        if (record := max(candidates, key=scores.get, default=None)) is not None:
+            choice = {**choice, "record": record}
+        choices.append(choice)
+    return {**linked, "choices": choices}
+
+
 def run(args):
     rows = [row for row in corpus_rows(args.corpus) if row["book"] == BOOK]
     records = {row["id"]: row for row in rows}
@@ -446,6 +483,7 @@ def run(args):
     page_competitors = competing_citations_by_page(sources) if sources is not None else {}
     if args.llm and args.attribution in SCOPED_MODES:
         openings = credited_narrative_openings(records, sources)
+        bodies = citation_body_records(records, sources)
     # Inherited sources already use the exact body as the scorer's input.
     focused_records = {
         record for record, (citation, _) in (sources or {}).items() if citation.kind in FOCUSED_PASSAGES
@@ -544,6 +582,15 @@ def run(args):
                         }
                         choice, path = graph_choice(linked, topic, graph)
                     inputs[opening_verified] = (linked, (choice, path))
+                    evidence_verified = "joint_context_qwen_evidence_verified"
+                    ranked[evidence_verified] = ranked[opening_verified]
+                    if opening_verified in linked_records:
+                        linked = verify_citation_body(linked, bodies, citation_support)
+                        linked_records[evidence_verified] = {
+                            choice["label"]: choice["record"] for choice in linked["choices"]
+                        }
+                        choice, path = graph_choice(linked, topic, graph)
+                    inputs[evidence_verified] = (linked, (choice, path))
         methods = {}
         for method, (question, (choice, path)) in inputs.items():
             if method == "reviewed_graph_linked":

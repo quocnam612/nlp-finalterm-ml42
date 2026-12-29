@@ -240,6 +240,12 @@ Cả sáu câu thiếu nguồn ở lượt trước đều trả đúng trang v�
 
 Trên bộ 12 câu trước, đối chứng TF–IDF có ngữ cảnh giảm từ 10/12 xuống 9/12 khi dùng chỉ mục mở rộng. Câu về mở đầu lời kể của Bửu Vương Luận chuyển từ trang 60 sang trang 61. Độ phủ cạnh nguồn của bộ này vẫn đủ cho 12/12 câu.
 
+### Chọn bản ghi chứa bằng chứng trong lời trích
+
+Ở câu `long-thu-generalization-03-B`, cửa sổ ngữ cảnh của lời dẫn Kinh Đại A Di Đà trên trang 40 chứa cả câu kể A Nan cất lời hỏi. Qwen xếp lời dẫn lên đầu dù hành động được hỏi nằm ở bản ghi tiếp theo. Hệ thống bổ sung bước đối chiếu khi ứng viên chỉ chứa lời giới thiệu nguồn. Nó xét các bản ghi nối tiếp đã được gắn với chính lời dẫn đó, cùng nguồn và cùng trang, rồi chọn bản ghi có điểm Qwen cao nhất trong số các bản ghi được đánh giá phù hợp. Dòng giới thiệu vẫn được lưu làm căn cứ gán nguồn. [Mã chọn bằng chứng](../scripts/long_thu_transfer.py)
+
+Với cùng câu hỏi, nhãn và checkpoint Qwen, điểm khớp cả trang và đường dẫn tăng từ 15/16 lên **16/16**. Dự đoán ở câu A Nan giữ trang 40 và chuyển từ dòng giới thiệu `g1-long-thu-573c06d07dba` sang bản ghi chứa hành động đặt câu hỏi `g1-long-thu-5ae0fbf93a35`. Mười lăm dự đoán còn lại giữ nguyên. Đây là kết quả chấm lại trên bộ dùng để phân tích lỗi.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -285,7 +291,7 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 ```
 
-Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu lưu lượt đầu ở `runs/long-thu-generalization/` và hai lượt chấm lại ở `runs/long-thu-generalization-cross-page/` và `runs/long-thu-generalization-local-references/`. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
+Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu lưu lượt đầu ở `runs/long-thu-generalization/` và các lượt chấm lại ở `runs/long-thu-generalization-cross-page/`, `runs/long-thu-generalization-local-references/` và `runs/long-thu-generalization-local-references-evidence/`. Lượt cuối ghi cả kết quả trước và sau bước chọn bản ghi chứa bằng chứng. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

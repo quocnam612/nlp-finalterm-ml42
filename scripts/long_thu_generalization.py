@@ -89,6 +89,8 @@ def main():
     args.split = "test"
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
+    if args.llm and args.attribution == "local-references":
+        suffix += "-evidence"
     device = "" if args.llm else "-cpu"
     args.output = args.output or Path(f"runs/long-thu-generalization{suffix}{device}")
 
@@ -102,6 +104,8 @@ def main():
     pages, used_works = validate_generalization(annotations, records, read_page_texts(args.page_text, PDF))
     metrics, rows = run(args)
     method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"
+    if args.llm and args.attribution == "local-references":
+        method = "joint_context_qwen_evidence_verified"
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-generalization-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works
