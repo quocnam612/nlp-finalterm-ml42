@@ -1,4 +1,4 @@
-"""Evaluate Long Thư on the fixed PDF-disjoint generalization sample."""
+"""Evaluate Long Thư on the fixed PDF-disjoint test samples."""
 
 import argparse
 import json
@@ -25,11 +25,14 @@ ANNOTATIONS = Path("data/long-thu-generalization.tsv")
 LOCK = Path("data/long-thu-generalization-lock.json")
 FILES = (ANNOTATIONS, INDEPENDENT_LOCK, Path("scripts/long_thu_generalization.py"))
 PREVIOUS = (DEVELOPMENT, TEST, HOLDOUT, INDEPENDENT_QUESTIONS, INDEPENDENT_SOURCES)
+FRESH_ANNOTATIONS = Path("data/long-thu-fresh.tsv")
+FRESH_LOCK = Path("data/long-thu-fresh-lock.json")
+FRESH_FILES = (FRESH_ANNOTATIONS, LOCK)
 
 
-def validate_generalization(annotations, records, page_layers):
+def validate_generalization(annotations, records, page_layers, previous=PREVIOUS):
     pages = validate_annotations(annotations, [], records)["qa"]
-    earlier = [row for path in PREVIOUS for row in read_annotations(path)]
+    earlier = [row for path in previous for row in read_annotations(path)]
     used_ids, used_pages = evidence_locations(earlier, records)
     ids, raw_pages = evidence_locations(annotations, records)
     if ids & used_ids or raw_pages & used_pages:
@@ -81,37 +84,44 @@ def main():
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--dataset", choices=("generalization", "fresh"), default="generalization")
     parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references"), default="local-references")
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
-    args.annotations = ANNOTATIONS
+    fresh = args.dataset == "fresh"
+    args.annotations = FRESH_ANNOTATIONS if fresh else ANNOTATIONS
     args.split = "test"
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
     if args.llm and args.attribution == "local-references":
         suffix += "-evidence"
+    if fresh and args.attribution == "local-references":
+        suffix = ""
     device = "" if args.llm else "-cpu"
-    args.output = args.output or Path(f"runs/long-thu-generalization{suffix}{device}")
+    args.output = args.output or Path(f"runs/long-thu-{args.dataset}{suffix}{device}")
 
     manifests = ((LOCK, FILES), (INDEPENDENT_LOCK, INDEPENDENT_FILES), (HOLDOUT_LOCK, HOLDOUT_FILES))
+    if fresh:
+        manifests += ((FRESH_LOCK, FRESH_FILES),)
     for lock, files in manifests:
         if {str(file): sha256(file) for file in files} != json.loads(lock.read_text(encoding="utf-8")):
             raise ValueError(f"Generalization inputs differ from the frozen manifest: {lock}")
     validate_test_lock(args)
     records = {row["id"]: row for row in corpus_rows(args.corpus) if row["book"] == BOOK}
-    annotations = read_annotations(ANNOTATIONS)
-    pages, used_works = validate_generalization(annotations, records, read_page_texts(args.page_text, PDF))
+    annotations = read_annotations(args.annotations)
+    previous = (*PREVIOUS, ANNOTATIONS) if fresh else PREVIOUS
+    pages, used_works = validate_generalization(annotations, records, read_page_texts(args.page_text, PDF), previous)
     metrics, rows = run(args)
     method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"
     if args.llm and args.attribution == "local-references":
         method = "joint_context_qwen_evidence_verified"
     for row in rows:
-        row["id"] = row["id"].replace("long-thu-test-", "long-thu-generalization-", 1)
+        row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works
         row["same_page_as_topic"] = row["answer"] == row["pdf_evidence"][0]["page"]
     metrics.update(
-        split="generalization", primary_method=method, evidence_pages=pages,
+        split=args.dataset, primary_method=method, evidence_pages=pages,
         cited_works=len({row["work"] for row in annotations}),
         new_works=len({row["work"] for row in annotations} - used_works),
         cohorts={

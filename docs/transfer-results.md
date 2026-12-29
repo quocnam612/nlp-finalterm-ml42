@@ -246,6 +246,24 @@ Trên bộ 12 câu trước, đối chứng TF–IDF có ngữ cảnh giảm t�
 
 Với cùng câu hỏi, nhãn và checkpoint Qwen, điểm khớp cả trang và đường dẫn tăng từ 15/16 lên **16/16**. Dự đoán ở câu A Nan giữ trang 40 và chuyển từ dòng giới thiệu `g1-long-thu-573c06d07dba` sang bản ghi chứa hành động đặt câu hỏi `g1-long-thu-5ae0fbf93a35`. Mười lăm dự đoán còn lại giữ nguyên. Đây là kết quả chấm lại trên bộ dùng để phân tích lỗi.
 
+### Kiểm tra trên tám trang mới sau lần sửa cuối
+
+Mẫu gồm 14 câu theo bảy cặp, có sáu nguồn chưa xuất hiện trong chú giải trước. Toàn bộ bản ghi và trang dùng cho đoạn chủ đề, đáp án và dấu hiệu gán nguồn đều tách khỏi các bộ cũ. Bằng chứng được đối chiếu trực tiếp trên PDF. Mẫu lấy từ những trang còn lại, gồm lời tự dẫn Long Thơ Tịnh Độ, lời bạt, nhắc đến một quyển văn trong truyện, kệ và bản dịch kệ. Các kệ không có nhan đề được nhận diện bằng người viết hoặc cách giới thiệu trên trang. Mã gán nguồn, chỉ mục và checkpoint giữ như ở commit `b797045`. [Câu hỏi và bằng chứng](../data/long-thu-fresh.tsv) · [Manifest](../data/long-thu-fresh-lock.json)
+
+Sáu câu có chủ đề và đáp án khác trang. Hai câu trong số đó có phương án nhiễu nằm cùng trang với chủ đề. Khi được cấp trước trang của hai ứng viên, đối chứng cùng trang trả đúng 8/14 câu, sai hai câu và từ chối bốn câu. Mẫu kiểm tra cách gán nguồn ở các dạng văn bản này trong cùng ấn bản.
+
+Toàn bộ văn bản của ấn bản vẫn nằm trong chỉ mục suy luận. Các chú giải mới chỉ dùng để kiểm tra và tính điểm. Mẫu giữ khung câu hỏi chung của Long Thư, trong đó từ “kinh” được dùng cho nguồn trích nói chung, kể cả kệ và lời bạt. Pipeline chính tìm đoạn dựa trên gợi ý và cạnh nguồn.
+
+| Phép kiểm tra | Đúng cả trang và đường dẫn | Từ chối |
+| --- | ---: | ---: |
+| Pipeline Qwen đã khóa, toàn bộ mẫu mới | 0/14 | 14/14 |
+| Trong đó, câu khác trang | 0/6 | 6/6 |
+| Trong đó, câu cùng trang | 0/8 | 8/8 |
+| Có mã ứng viên, dùng cạnh hệ thống tự trích | 0/14 | 14/14 |
+| Có mã ứng viên và cạnh đã đối chiếu PDF | 14/14 | 0/14 |
+
+Bộ trích nguồn bỏ sót cả 14 bản ghi. Ví dụ, bài kệ của Hoài Ngọc có nguyên văn ở trang 75 và bản dịch tiếp tục ở trang 76, còn lời bạt của Lưu Chương xác định tác giả ở dòng ký cuối. Tìm đoạn bằng TF–IDF trước khi lọc nguồn đưa bản ghi đúng vào top-5 ở 8/14 câu. Với mã ứng viên đã biết, đối chứng Qwen chọn đúng phương án và trang ở 8/14 câu khi thấy đoạn chủ đề và 7/14 khi ẩn đoạn đó. Trên mẫu này, việc thiếu cạnh khiến pipeline không trả được đường dẫn ngay cả khi cấp sẵn đoạn đúng. Kết quả 16/16 trên bộ trước đo mức khắc phục sau khi đã phân tích lỗi.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -288,10 +306,14 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --attribution cross-page --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --attribution local-references --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset fresh --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 ```
 
 Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu lưu lượt đầu ở `runs/long-thu-generalization/` và các lượt chấm lại ở `runs/long-thu-generalization-cross-page/`, `runs/long-thu-generalization-local-references/` và `runs/long-thu-generalization-local-references-evidence/`. Lượt cuối ghi cả kết quả trước và sau bước chọn bản ghi chứa bằng chứng. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
+
+Bộ 14 câu trên tám trang mới lưu tại `runs/long-thu-fresh/`. Lượt TF–IDF lưu tại `runs/long-thu-fresh-cpu/`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
