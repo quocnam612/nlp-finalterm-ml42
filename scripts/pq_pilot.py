@@ -31,6 +31,7 @@ class Question:
     topic: str
     answers: frozenset[str]
     plan: tuple[str, ...]
+    evidence: tuple[tuple[str, str, str], ...] = ()
 
     @property
     def masked(self) -> str:
@@ -69,9 +70,10 @@ def load_data(directory):
     for line in data["PQ-3H.txt"]:
         text, answer_field, annotation = line.split("\t")
         answer, _, answer_set = answer_field.partition("(")
-        topic, r1, _, r2, _, r3, _, _, _ = annotation.split("#")
+        topic, r1, e1, r2, e2, r3, e3, _, _ = annotation.split("#")
         answers = {answer, *filter(None, answer_set.removesuffix(")").split("/"))}
-        questions.append(Question(text, topic, frozenset(answers), (r1, r2, r3)))
+        evidence = ((topic, r1, e1), (e1, r2, e2), (e2, r3, e3))
+        questions.append(Question(text, topic, frozenset(answers), (r1, r2, r3), evidence))
     return questions, graph
 
 
@@ -87,8 +89,7 @@ def execute(graph, topic, plan):
     return paths
 
 
-def run(directory, seed=42):
-    questions, graph = load_data(directory)
+def split_questions(questions, seed):
     groups = [question.topic for question in questions]
     split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed)
     pool, heldout = next(split.split(questions, groups=groups))
@@ -98,6 +99,11 @@ def run(directory, seed=42):
     )
     train = [questions[index] for index in pool]
     dev = [questions[heldout[index]] for index in dev_offsets]
+    test = [questions[heldout[index]] for index in test_offsets]
+    return train, dev, test
+
+
+def rank_plans(train, questions, seed, limit=5):
     plans = sorted({question.plan for question in train})
     plan_ids = {plan: index for index, plan in enumerate(plans)}
     planner = make_pipeline(
@@ -105,14 +111,23 @@ def run(directory, seed=42):
         LogisticRegression(max_iter=1000, random_state=seed),
     )
     planner.fit([row.masked for row in train], [plan_ids[row.plan] for row in train])
-    rankings = planner.predict_proba([row.masked for row in dev]).argsort(axis=1)[:, ::-1]
+    rankings = planner.predict_proba([row.masked for row in questions]).argsort(axis=1)[:, ::-1]
+    return [
+        [plans[planner.classes_[index]] for index in ranking[:limit]]
+        for ranking in rankings
+    ], len(plans)
+
+
+def run(directory, seed=42):
+    questions, graph = load_data(directory)
+    train, dev, test = split_questions(questions, seed)
+    rankings, plan_count = rank_plans(train, dev, seed)
 
     scores = {
         method: dict(hits_at_1=0, answer_f1=0.0, coverage=0, plan_accuracy=0)
         for method in ("top1_plan", "first_executable_of_5", "oracle_plan")
     }
-    for question, ranking in zip(dev, rankings, strict=True):
-        candidates = [plans[planner.classes_[index]] for index in ranking[:5]]
+    for question, candidates in zip(dev, rankings, strict=True):
         executable = next((plan for plan in candidates if execute(graph, question.topic, plan)), None)
         for method, plan in zip(scores, (candidates[0], executable, question.plan), strict=True):
             paths = execute(graph, question.topic, plan) if plan else {}
@@ -128,9 +143,9 @@ def run(directory, seed=42):
         "dataset": "IRN PQ-3H",
         "split": "topic-grouped development pilot",
         "seed": seed,
-        "rows": {"train": len(train), "dev": len(dev), "test_held_back": len(test_offsets)},
+        "rows": {"train": len(train), "dev": len(dev), "test_held_back": len(test)},
         "graph_triples": sum(len(tails) for tails in graph.values()),
-        "train_plans": len(plans),
+        "train_plans": plan_count,
         "dev_metrics": {
             method: {name: round(total / len(dev), 4) for name, total in values.items()}
             for method, values in scores.items()
