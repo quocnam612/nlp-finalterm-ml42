@@ -19,7 +19,7 @@ The project asks whether explicit planning and one-step lookahead help answer tw
 - **PathQuestion-3H** is the public English benchmark used by the runnable pilot. It has 5,198 questions and a graph of 2,839 triples. The pilot learns relation plans from topic-masked training questions using character TF–IDF and logistic regression, then executes the predicted plans on the graph. [Dataset source](https://github.com/zmtkeke/IRN/tree/32f70d311978bfc1b911c60dff3e9d291b9a2447/PathQuestion)
 - **CV18 Hán–Việt corpus** is the basis for a planned Vietnamese evaluation on classical texts. Its 8,255 records align Hán text, Hán–Việt readings, and Vietnamese translations with source locations. The audit found 2,023 unflagged sentence records with all three fields and a literal translation. The Vietnamese evaluation will use reviewed questions and paths that connect works, quotations, and translations to their sources. The corpus is read from a separate checkout. [Corpus audit and source-checked example](docs/project-plan.md#midterm-corpus-and-vietnamese-evaluation)
 
-The public pilot groups questions by topic to keep questions about the same entity in one split. With seed 42, it uses 4,202 training questions and 572 development questions, with 424 questions held back for testing.
+The public pilot groups questions by topic to keep questions about the same entity in one split. With seed 42, the split contains 4,202 training questions, 572 development questions, and 424 test questions. The table below shows the development pilot.
 
 | PathQuestion-3H development method | Hits@1 | Answer-set F1 | Answer coverage |
 | --- | ---: | ---: | ---: |
@@ -28,6 +28,12 @@ The public pilot groups questions by topic to keep questions about the same enti
 | Execute the annotated plan (oracle) | 100.00% | 100.00% | 100.00% |
 
 The gain from rejecting plans that reach no endpoint makes the five-plan baseline the main comparison for the proposed method. These are development results from this repository’s split, with topic entities supplied and endpoints ranked lexically. The oracle receives the annotated relation plan. [Evaluation details](docs/project-plan.md#verified-development-pilot)
+
+A subsequent development ablation compares lexical and Qwen3 plan ranking with and without lookahead. The Vietnamese development set contains 30 questions with source-page evidence, an executable answer path, and a verified alternative passage for source-masked checks. [Ablation results and commands](docs/development-results.md) · [Vietnamese QA results](docs/cv18-development-results.md) · [Evidence review](docs/cv18-evidence-review.md)
+
+The frozen final evaluation covers **424 PathQuestion test questions** and **40 Vietnamese test questions** from 18 cited works held out by group. The lexical PathQuestion beam reached **82.08% Hits@1**. In Vietnamese, source-attribution filtering raised exact answer and path accuracy from **14/40 to 20/40** when the candidates had to be retrieved from the corpus. [Final results and reproducibility](docs/final-results.md)
+
+The Long Thư transfer study uses 14 development questions and four evaluations on separate PDF pages. The first two holdouts improved from 0/14 to 14/14 and from 0/12 to 12/12 after error analysis. On the next 16-question set, the frozen pipeline matched 5/16 pages and evidence paths. A rerun with cross-page source linking reached 9/16 and recovered all four cross-page questions. The study also evaluates the full 14,274-question MetaQA-3H test. [Transfer results](docs/transfer-results.md) · [First holdout](data/long-thu-holdout.tsv) · [Independent Long Thư QA](data/long-thu-independent-qa.tsv) · [16-question set](data/long-thu-generalization.tsv) · [Attribution audit](data/long-thu-independent-sources.tsv) · [Report using the midterm template](report/hcmus/report.tex)
 
 ## Run the pilot
 
@@ -61,9 +67,14 @@ Kaggle can run the same notebook. Make the checkout available to the session and
 | Path | Contents |
 | --- | --- |
 | [`scripts/pq_pilot.py`](scripts/pq_pilot.py) | Dataset download, topic-grouped split, relation-plan training, graph execution, and development metrics |
+| [`scripts/pq_experiment.py`](scripts/pq_experiment.py) | Plan-ranking and lookahead ablations with per-question evidence paths |
 | [`scripts/audit_midterm.py`](scripts/audit_midterm.py) | CV18 corpus inventory by work, text completeness, and quality flags |
+| [`scripts/cv18_qa.py`](scripts/cv18_qa.py) | Verify cross-edition alignments and build the Vietnamese seed graph |
+| [`scripts/cv18_experiment.py`](scripts/cv18_experiment.py) | Evaluate Vietnamese passage selection, answers, and graph evidence |
+| [`scripts/long_thu_generalization.py`](scripts/long_thu_generalization.py) | Reproduce the 16-question Long Thư evaluation with both attribution settings |
 | [`notebooks/pq_pilot.ipynb`](notebooks/pq_pilot.ipynb) | Interactive run of the same CLI pilot |
 | [`docs/project-plan.md`](docs/project-plan.md) | Method, experiments, Vietnamese annotation protocol, and submission checklist |
+| [`docs/milestones.md`](docs/milestones.md) | Project milestones, verification criteria, and progress |
 | [`docs/reading-list.md`](docs/reading-list.md) and [`papers/`](papers/) | Related papers, dataset and code links, and reference PDFs |
 
-This is the ML42 final-term NLP project. The report uses the English ACL Short Paper format, with a four-page main-text limit. [Course requirements](LM-code_requirements.pdf) · [Official ACL template](https://github.com/acl-org/acl-style-files)
+The repository includes a four-page report in the midterm template. The course handout describes the formal submission requirements. [Report source](report/hcmus/report.tex) · [Build commands](docs/transfer-results.md#biên-dịch-báo-cáo-theo-mẫu-giữa-kỳ) · [Course requirements](LM-code_requirements.pdf)

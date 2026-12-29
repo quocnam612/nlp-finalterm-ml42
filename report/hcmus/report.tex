@@ -1,0 +1,49 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{hcmus-report-template}
+\usepackage{fontspec}
+\usepackage{array,booktabs,tabularx,enumitem}
+
+\setmainfont{lmroman10}[
+  Extension=.otf,
+  Ligatures=TeX,
+  UprightFont=*-regular,
+  BoldFont=*-bold,
+  ItalicFont=*-italic,
+  BoldItalicFont=*-bolditalic,
+  SmallCapsFont=lmromancaps10-regular
+]
+\IfFontExistsTF{Noto Serif CJK TC}
+  {\newfontfamily\hanfont{Noto Serif CJK TC}}
+  {\newfontfamily\hanfont[Path=/usr/share/fonts/droid/]{DroidSansFallbackFull.ttf}}
+\newcommand{\hantext}[1]{{\hanfont #1}}
+
+\newcommand{\coursename}{Nhập môn xử lý ngôn ngữ tự nhiên}
+\newcommand{\reportname}{ML42 -- Hỏi đáp nhiều bước trên đồ thị tri thức}
+\newcommand{\reporttitle}{BÁO CÁO CUỐI KỲ}
+\newcommand{\studentname}{Nguyễn Quốc Nam -- 24120098\\Nguyễn An Trí -- 23120378}
+\newcommand{\teachername}{PGS.TS. Đinh Điền\\TS. Nguyễn Hồng Bửu Long}
+\newcommand{\reportdate}{Ngày \number\day\space tháng \number\month\space năm \number\year}
+\lhead{\reporttitle}
+\rhead{Trường Đại học Khoa học Tự nhiên - ĐHQG HCM\\\coursename}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setstretch{1.08}
+\setlist{nosep}
+\renewcommand{\arraystretch}{1.1}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\tablename}{Bảng}
+\hypersetup{hidelinks,pdftitle={ML42 - Hỏi đáp nhiều bước trên đồ thị tri thức},
+  pdfauthor={Nguyễn Quốc Nam và Nguyễn An Trí}}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\input{content/title.tex}
+\hypersetup{pageanchor=true}
+\pagenumbering{arabic}
+\input{content/member.tex}
+
+\input{content/results.tex}
+\end{document}

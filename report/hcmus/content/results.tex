@@ -1,0 +1,181 @@
+\section{Giới thiệu}
+
+Đề tài ML42 nghiên cứu hỏi đáp nhiều bước trên đồ thị tri thức. Với câu
+hỏi và một thực thể hoặc đoạn văn chủ đề, hệ thống trả về đáp án và
+chuỗi cạnh làm bằng chứng. Nhóm khảo sát hai thành phần lấy ý tưởng từ
+PPRR gồm xếp hạng chuỗi quan hệ và kiểm tra trước quan hệ kế tiếp.
+Thực nghiệm mở rộng đo khả năng chuyển sang một sách Hán–Việt khác
+và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
+
+\section{Dữ liệu và công cụ sử dụng}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Y r Y@{}}
+\toprule
+\textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
+\midrule
+Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
+Long Thư Tịnh Độ Văn & 58 & Bốn bộ tách theo trang bằng chứng và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
+MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
+\bottomrule
+\end{tabularx}
+}
+
+Nhóm dùng Python, scikit-learn và Qwen3-Reranker-0.6B trên RTX 4060.
+Tên nguồn, lời trích và số trang của từng câu Long Thư được đối chiếu
+trực tiếp trên PDF bản Việt. Mỗi cặp dùng cùng hai gợi ý và đổi đoạn
+chủ đề để đổi đáp án đúng. Tập test được ghim cùng mã chạy và checkpoint.
+
+\section{Quy trình thực hiện}
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Câu hỏi tiếng Việt.} Cho một đoạn chủ đề và hai gợi ý.
+    Tìm bản ghi ứng với từng gợi ý, xác định sách được dẫn, rồi đi theo
+    chuỗi đoạn chủ đề, tên kinh hoặc sách, đoạn đáp án, số trang PDF.
+  \item \textbf{Chuyển sang Long Thư.} Nhận dạng tên kinh theo cụm
+    dẫn, dẫn chiếu trong lời kể và cụm hồi chỉ. Ranh giới đoạn trong
+    lớp chữ PDF giới hạn phạm vi lời dẫn. Chú thích cuối truyện được
+    nối về phần kể trong cùng mục. TF--IDF và Qwen gán hai gợi ý vào hai
+    đoạn khác nguồn, trong đó một đoạn dẫn cùng nguồn với chủ đề.
+    Khi các đoạn cùng nguồn nằm chung một trang, Qwen chấm riêng
+    lời trích để chọn bằng chứng.
+  \item \textbf{Mở rộng sang MetaQA.} Suy ra nhãn chuỗi quan hệ từ
+    1.800 câu train thuộc 150 mẫu đã che tên phim. Hop ngược nối người
+    với các phim khác phim chủ đề. So sánh duyệt đầy đủ với beam
+    giữ hai đỉnh trung gian, có hoặc không có lookahead.
+\end{enumerate}
+
+\newpage
+\section{Kết quả đạt được}
+
+\textbf{So sánh theo sách.} Vi Chánh chỉ tính câu hỏi số trang.
+Điểm duyệt đồ thị yêu cầu đúng cả trang và đường dẫn. Hai hàng Qwen
+đầu dùng mã ứng viên đã biết và đo chọn đúng đoạn, trả đúng trang.
+Hai cột Long Thư dùng chung 16 câu test, trước và sau khi mở rộng
+nhận dạng nguồn trích.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Y r r r@{}}
+\toprule
+\textbf{Cấu hình} & \textbf{Vi Chánh} & \textbf{Long Thư trước} & \textbf{Long Thư sau} \\
+\midrule
+Qwen khi ẩn đoạn chủ đề & 10/20 & 7/16 & 8/16 \\
+Qwen khi có đoạn chủ đề & 13/20 & 11/16 & 12/16 \\
+Có mã ứng viên và dùng cạnh tự trích & -- & 6/16 & 16/16 \\
+Tự tìm từng ứng viên rồi duyệt đồ thị & 10/20 & 0/16 & 0/16 \\
+Lọc theo nguồn rồi tìm từng ứng viên & 9/20 & 0/16 & 1/16 \\
+Gán cặp với TF--IDF & -- & 2/16 & 9/16 \\
+Gán cặp với TF--IDF có ngữ cảnh & -- & 4/16 & 13/16 \\
+Gán cặp và kiểm tra lại lời trích với Qwen & -- & 4/16 & 15/16 \\
+Thêm bước so sánh lời trích cùng nguồn, cùng trang & -- & -- & \textbf{16/16} \\
+Có mã ứng viên và cạnh đã đối chiếu PDF & 20/20 & 16/16 & 16/16 \\
+\bottomrule
+\end{tabularx}
+}
+
+Bộ nhận dạng mở rộng chỉ mục từ 26 lên 50 đoạn dẫn, thuộc 24 nguồn.
+Cấu hình Qwen trả đúng số trang và đường dẫn ở cả 16 câu sau bước
+so sánh lời trích cùng trang. Số câu từ chối giảm từ 10 xuống 0.
+Trên bộ phát triển, pipeline vẫn đạt 14/14 đường dẫn và trả đúng
+trang 44 cho câu về Đại Y Vương.
+
+\textbf{Trích dẫn Long Thư mới.} Lượt đầu đạt 0/14 cả trang
+và đường dẫn. Sau khi mở rộng nhận dạng nguồn, pipeline đạt 14/14
+và số câu từ chối giảm từ 13 xuống 0 trên cùng tập câu. Hai lượt
+dùng cùng checkpoint Qwen. Bản mở rộng vẫn đạt 16/16 trên bộ cũ.
+
+\textbf{Kiểm tra độc lập lần hai.} Lượt đầu đạt 0/12. Bản nhận
+dạng nguồn cuối đoạn đạt 2/12. Gán nguồn theo đoạn in nâng điểm
+lên 11/12. Kiểm tra đoạn mở đầu nâng điểm lên \textbf{12/12}
+đúng cả trang và đường dẫn với cùng checkpoint Qwen.
+
+\textbf{Kiểm tra sau khi khóa pipeline.} Lượt đầu khớp cả trang
+và đường dẫn ở 5/16 câu. Chấm lại sau khi bổ sung gán nguồn qua
+trang đạt \textbf{9/16}, trong đó đúng cả 4/4 câu khác trang.
+Số câu từ chối giảm từ 10 xuống 6 với cùng checkpoint Qwen.
+
+\textbf{Benchmark tiếng Anh.} Hits@1 đo đáp án đứng đầu, còn F1 đo độ
+khớp của toàn bộ tập đáp án. Hai chỉ số được báo theo phần trăm.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Y r r r@{}}
+\toprule
+\textbf{Cấu hình} & \textbf{PQ H@1} & \textbf{MetaQA H@1} & \textbf{MetaQA F1} \\
+\midrule
+Duyệt đầy đủ chuỗi từ vựng đầu tiên & 56,37 & 100,00 & 100,00 \\
+Duyệt đầy đủ, thử tối đa năm chuỗi từ vựng & 82,08 & 100,00 & 100,00 \\
+Beam từ vựng & 82,08 & 90,33 & 49,40 \\
+Beam từ vựng có lookahead & 82,08 & 99,68 & 59,85 \\
+Beam Qwen & 81,84 & 83,26 & 45,63 \\
+Beam Qwen có lookahead & 81,84 & 92,51 & 55,71 \\
+\bottomrule
+\end{tabularx}
+}
+
+\newpage
+\section{Đánh giá và thảo luận}
+
+\subsection*{Ảnh hưởng của giới hạn tìm kiếm}
+
+Lookahead giữ nguyên kết quả PathQuestion test vì beam hai nhánh đã
+đủ cho các kết quả đứng đầu trong phép thử này. Trên MetaQA, beam có
+lookahead giảm khả năng chọn một nút thiếu quan hệ cần thiết ở bước
+sau. Phương án từ vựng tăng 9,35 điểm Hits@1 và 10,45 điểm F1. Dù đạt
+99,68\% Hits@1, phương án này chỉ khớp toàn bộ tập đáp án ở
+31,94\% câu. Việc cắt nhánh có thể giữ một đáp án đúng nhưng làm mất
+nhiều đáp án còn lại.
+
+Sau khi che tên phim, cả 150 mẫu câu MetaQA test đều xuất hiện trong
+train. Vì vậy, duyệt đầy đủ một chuỗi đã học đạt 100\% với giao thức
+cho sẵn thực thể chủ đề và đồ thị đầy đủ. Phép thử chủ yếu cho thấy
+chi phí của giới hạn beam trong đồ thị có nhiều nhánh. Khả năng xử lý
+mẫu câu mới cần một cách chia dữ liệu khác. Qwen dùng cùng checkpoint
+ở cả hai benchmark và cho F1 thấp hơn xếp hạng từ vựng trên MetaQA.
+
+\subsection*{Khả năng chuyển giữa sách}
+
+Độ phủ cạnh nguồn tăng từ 6/16 lên 16/16 câu. Ở
+\nolinkurl{long-thu-test-02-A}, hai đoạn trên trang 144 đều dẫn
+Lăng Nghiêm. Chấm riêng lời trích giúp hệ thống chọn đúng đoạn về
+vọng tưởng tan đi. Điểm khớp đường dẫn tăng từ 15/16 lên 16/16.
+Lượt chấm lại giữ nguyên câu hỏi, đáp án và checkpoint Qwen.
+Tập test này cũng được dùng để phân tích lỗi.
+
+Ở lượt đầu trên bộ mới, hệ thống nhận đúng nguồn ở 4/6 đoạn trích
+lời và 0/8 đoạn dẫn chiếu. Bản mở rộng giữ phần nêu người nói trong
+lời dẫn Kinh Lăng Già, nhận tên kinh sau các động từ như tụng và
+chép, rồi truy nguồn cho cụm “trong kinh ấy” trong cùng trang và mục.
+Độ phủ hai cạnh nguồn tăng từ 0/14 lên 14/14. TF--IDF có ngữ cảnh
+và Qwen có cùng điểm sau sửa. Số liệu sau sửa đo lại trên bảy cặp
+đã dùng để phân tích lỗi.
+
+Trên bộ 12 câu, phạm vi đoạn in nối được lời dẫn Xuân Thu ở trang 36
+và Đại Bửu Tích ở trang 47. Bộ nhận dạng đạt 8/8 nguồn có tên và để
+trống đúng 7/7 trường hợp còn lại. Kiểm tra vị trí mở đầu sửa được
+lỗi nhầm lời bình Bửu Vương Luận ở trang 61 với đầu lời kể ở trang 60.
+
+Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Khi đối
+chiếu lời dẫn truyện với tiêu đề và truy cụm hồi chỉ chân ngôn,
+độ phủ hai cạnh nguồn tăng từ 6/16 lên 10/16. Hệ thống nối lời
+dẫn trang 98 với đầu truyện trang 85 và hồi chỉ trang 113 với tên
+chú trang 112. Với mã ứng viên và cạnh đã kiểm chứng, bộ duyệt
+khớp đủ 16 đường dẫn.
+
+\section{Kết luận và hướng phát triển}
+
+Lookahead có lợi trên MetaQA khi beam hẹp, còn PathQuestion test phù
+hợp với cách xếp hạng từ vựng nhẹ hơn. Trên Long Thư, việc đối
+chiếu lời trích sửa lỗi chọn nhầm đoạn trên bộ cũ. Lượt chấm đầu
+trên bộ mới cho thấy thay đổi cách dẫn có thể làm mất cạnh nguồn.
+Mở rộng nhận dạng phục hồi đường dẫn trên các bộ đã phân tích.
+Gán nguồn qua trang sửa được bốn câu trên mẫu đã phân tích.
+Sáu câu còn từ chối cho thấy độ phủ nguồn vẫn hạn chế.
+
+\textbf{Nguồn và mã thực nghiệm.}
+\href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
+\href{https://aclanthology.org/C18-1171/}{PathQuestion},
+\href{https://github.com/yuyuz/MetaQA}{MetaQA},
+\href{https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643}{bản dữ liệu MetaQA đã ghim},
+\href{https://huggingface.co/Qwen/Qwen3-Reranker-0.6B}{Qwen3-Reranker-0.6B}.
+Mã chạy, trích dẫn theo trang và thông số nằm trong workspace ML42.
