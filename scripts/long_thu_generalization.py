@@ -81,14 +81,14 @@ def main():
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--attribution", choices=("scoped", "cross-page"), default="cross-page")
+    parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references"), default="local-references")
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
     args.annotations = ANNOTATIONS
     args.split = "test"
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
-    suffix = "-cross-page" if args.attribution == "cross-page" else ""
+    suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
     device = "" if args.llm else "-cpu"
     args.output = args.output or Path(f"runs/long-thu-generalization{suffix}{device}")
 

@@ -91,9 +91,9 @@ lên 11/12. Kiểm tra đoạn mở đầu nâng điểm lên \textbf{12/12}
 đúng cả trang và đường dẫn với cùng checkpoint Qwen.
 
 \textbf{Kiểm tra sau khi khóa pipeline.} Lượt đầu khớp cả trang
-và đường dẫn ở 5/16 câu. Chấm lại sau khi bổ sung gán nguồn qua
-trang đạt \textbf{9/16}, trong đó đúng cả 4/4 câu khác trang.
-Số câu từ chối giảm từ 10 xuống 6 với cùng checkpoint Qwen.
+và đường dẫn ở 5/16 câu. Các lần chấm lại đạt 9/16 khi nối qua
+trang và \textbf{15/16} khi bổ sung ba dạng gán nguồn. Qwen trả
+đúng trang ở cả 16 câu. TF--IDF có ngữ cảnh khớp đủ 16 đường dẫn.
 
 \textbf{Benchmark tiếng Anh.} Hits@1 đo đáp án đứng đầu, còn F1 đo độ
 khớp của toàn bộ tập đáp án. Hai chỉ số được báo theo phần trăm.
@@ -155,12 +155,11 @@ và Đại Bửu Tích ở trang 47. Bộ nhận dạng đạt 8/8 nguồn có t
 trống đúng 7/7 trường hợp còn lại. Kiểm tra vị trí mở đầu sửa được
 lỗi nhầm lời bình Bửu Vương Luận ở trang 61 với đầu lời kể ở trang 60.
 
-Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Khi đối
-chiếu lời dẫn truyện với tiêu đề và truy cụm hồi chỉ chân ngôn,
-độ phủ hai cạnh nguồn tăng từ 6/16 lên 10/16. Hệ thống nối lời
-dẫn trang 98 với đầu truyện trang 85 và hồi chỉ trang 113 với tên
-chú trang 112. Với mã ứng viên và cạnh đã kiểm chứng, bộ duyệt
-khớp đủ 16 đường dẫn.
+Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Đối chiếu
+lời dẫn với tiêu đề và truy hồi chỉ chân ngôn nâng độ phủ hai cạnh
+nguồn từ 6/16 lên 10/16. Gán nguồn cho mục liệt kê, sách trong lời
+kể và lời giải nghĩa nâng độ phủ lên 16/16. Mỗi cạnh kế thừa giữ
+mã bản ghi và trang của dấu hiệu gán nguồn.
 
 \section{Kết luận và hướng phát triển}
 
@@ -169,8 +168,8 @@ hợp với cách xếp hạng từ vựng nhẹ hơn. Trên Long Thư, việc �
 chiếu lời trích sửa lỗi chọn nhầm đoạn trên bộ cũ. Lượt chấm đầu
 trên bộ mới cho thấy thay đổi cách dẫn có thể làm mất cạnh nguồn.
 Mở rộng nhận dạng phục hồi đường dẫn trên các bộ đã phân tích.
-Gán nguồn qua trang sửa được bốn câu trên mẫu đã phân tích.
-Sáu câu còn từ chối cho thấy độ phủ nguồn vẫn hạn chế.
+Các lượt sửa phục hồi đủ hai cạnh nguồn trên mẫu 16 câu đã
+phân tích. Qwen còn chọn sai bản ghi về A Nan trên trang 40.
 
 \textbf{Nguồn và mã thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

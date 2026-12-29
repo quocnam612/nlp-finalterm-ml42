@@ -223,6 +223,23 @@ Với lời trì tụng, hệ thống nhận cụm nêu tên chân ngôn, rồi 
 
 Với cùng checkpoint, cả bốn câu khác trang chuyển từ từ chối sang trả đúng cả trang và đường dẫn. Kết quả 12 câu cùng trang giữ ở 5/12. Sáu câu còn từ chối vẫn thiếu cạnh nguồn. Câu về A Nan vẫn trả đúng trang 40 nhưng chọn dòng dẫn thay vì bản ghi chứa câu hỏi. Lượt này đo mức sửa lỗi trên dữ liệu đã phân tích.
 
+### Gán nguồn cho mục liệt kê, sách trong lời kể và lời giải nghĩa
+
+Cấu hình `local-references` mở rộng ba trường hợp. Các bản ghi mô tả từng nhóm bài có ghi số lượng được gắn với tên tác phẩm ở đầu đoạn in, như hai nhóm bài của Khuyến Hiếu ở trang 96. Lời dẫn có tên sách trong một truyện được đối chiếu với tên sách đã giới thiệu trong cùng mục, như “Thiên Thơ” và “Thiên thơ” ở trang 135. Phần giải nghĩa được gắn với lời trích liền trước nếu cụm đang được giải nghĩa xuất hiện trong chính lời trích và nằm cùng đoạn in, như “dụng hình” trong lời dẫn Liệt Tử ở trang 146. Các cạnh kế thừa giữ bản ghi và trang của dấu hiệu gán nguồn. [Mã gán nguồn](../scripts/long_thu_sources.py)
+
+| Chỉ số trên cùng bộ 16 câu | Trước | Sau |
+| --- | ---: | ---: |
+| Bản ghi gắn nguồn trong chỉ mục | 182 | 189 |
+| Có đủ hai cạnh nguồn | 10/16 | 16/16 |
+| Qwen khớp cả trang và đường dẫn | 9/16 | 15/16 |
+| Qwen khớp phương án và trang | 10/16 | 16/16 |
+| Qwen từ chối | 6/16 | 0/16 |
+| TF–IDF có ngữ cảnh khớp cả trang và đường dẫn | 8/16 | 16/16 |
+
+Cả sáu câu thiếu nguồn ở lượt trước đều trả đúng trang và đường dẫn với cùng checkpoint Qwen. Mười dự đoán còn lại giữ nguyên. Câu về A Nan vẫn trả đúng trang 40 nhưng sai bản ghi bằng chứng với Qwen. TF–IDF có ngữ cảnh chọn đúng bản ghi này. Lượt chấm giữ nguyên câu hỏi và nhãn, đo mức khắc phục trên bộ đã phân tích.
+
+Trên bộ 12 câu trước, đối chứng TF–IDF có ngữ cảnh giảm từ 10/12 xuống 9/12 khi dùng chỉ mục mở rộng. Câu về mở đầu lời kể của Bửu Vương Luận chuyển từ trang 60 sang trang 61. Độ phủ cạnh nguồn của bộ này vẫn đủ cho 12/12 câu.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -263,10 +280,12 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --attribution scoped --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --attribution cross-page --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --attribution local-references --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 ```
 
-Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu mới lưu lượt đầu ở `runs/long-thu-generalization/` và lượt chấm lại ở `runs/long-thu-generalization-cross-page/`. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
+Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu lưu lượt đầu ở `runs/long-thu-generalization/` và hai lượt chấm lại ở `runs/long-thu-generalization-cross-page/` và `runs/long-thu-generalization-local-references/`. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

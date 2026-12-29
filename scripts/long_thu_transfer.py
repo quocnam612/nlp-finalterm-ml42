@@ -26,7 +26,7 @@ TEST = Path("data/long-thu-test.tsv")
 TEST_LOCK = Path("data/long-thu-test-lock.json")
 ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
-FOCUSED_PASSAGES = {"credited_passage", "continued_passage", "formula_anaphor"}
+FOCUSED_PASSAGES = {"credited_passage", "continued_passage", "formula_anaphor", "composition_part", "quote_gloss"}
 REFERENCE_PASSAGES = {"reference", "internal_reference", "story_opening", "formula_reference"}
 OPENING_CUE = re.compile(
     r"\b(?:mở đầu|phần đầu (?:của )?(?:câu chuyện|lời kể|đoạn trích)"

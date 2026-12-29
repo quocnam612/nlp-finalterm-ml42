@@ -33,7 +33,7 @@ A subsequent development ablation compares lexical and Qwen3 plan ranking with a
 
 The frozen final evaluation covers **424 PathQuestion test questions** and **40 Vietnamese test questions** from 18 cited works held out by group. The lexical PathQuestion beam reached **82.08% Hits@1**. In Vietnamese, source-attribution filtering raised exact answer and path accuracy from **14/40 to 20/40** when the candidates had to be retrieved from the corpus. [Final results and reproducibility](docs/final-results.md)
 
-The Long Thư transfer study uses 14 development questions and four evaluations on separate PDF pages. The first two holdouts improved from 0/14 to 14/14 and from 0/12 to 12/12 after error analysis. On the next 16-question set, the frozen pipeline matched 5/16 pages and evidence paths. A rerun with cross-page source linking reached 9/16 and recovered all four cross-page questions. The study also evaluates the full 14,274-question MetaQA-3H test. [Transfer results](docs/transfer-results.md) · [First holdout](data/long-thu-holdout.tsv) · [Independent Long Thư QA](data/long-thu-independent-qa.tsv) · [16-question set](data/long-thu-generalization.tsv) · [Attribution audit](data/long-thu-independent-sources.tsv) · [Report using the midterm template](report/hcmus/report.tex)
+The Long Thư transfer study uses 14 development questions and four evaluations on separate PDF pages. The first two holdouts improved from 0/14 to 14/14 and from 0/12 to 12/12 after error analysis. On the next 16-question set, the frozen pipeline matched 5/16 pages and evidence paths. Reruns on the same set reached 9/16 with cross-page source linking and 15/16 with additional rules for references in the same passage. The study also evaluates the full 14,274-question MetaQA-3H test. [Transfer results](docs/transfer-results.md) · [First holdout](data/long-thu-holdout.tsv) · [Independent Long Thư QA](data/long-thu-independent-qa.tsv) · [16-question set](data/long-thu-generalization.tsv) · [Attribution audit](data/long-thu-independent-sources.tsv) · [Report using the midterm template](report/hcmus/report.tex)
 
 ## Run the pilot
 
@@ -71,7 +71,7 @@ Kaggle can run the same notebook. Make the checkout available to the session and
 | [`scripts/audit_midterm.py`](scripts/audit_midterm.py) | CV18 corpus inventory by work, text completeness, and quality flags |
 | [`scripts/cv18_qa.py`](scripts/cv18_qa.py) | Verify cross-edition alignments and build the Vietnamese seed graph |
 | [`scripts/cv18_experiment.py`](scripts/cv18_experiment.py) | Evaluate Vietnamese passage selection, answers, and graph evidence |
-| [`scripts/long_thu_generalization.py`](scripts/long_thu_generalization.py) | Reproduce the 16-question Long Thư evaluation with both attribution settings |
+| [`scripts/long_thu_generalization.py`](scripts/long_thu_generalization.py) | Reproduce the 16-question Long Thư evaluation across attribution settings |
 | [`notebooks/pq_pilot.ipynb`](notebooks/pq_pilot.ipynb) | Interactive run of the same CLI pilot |
 | [`docs/project-plan.md`](docs/project-plan.md) | Method, experiments, Vietnamese annotation protocol, and submission checklist |
 | [`docs/milestones.md`](docs/milestones.md) | Project milestones, verification criteria, and progress |

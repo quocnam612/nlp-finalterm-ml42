@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, replace
-from itertools import groupby
+from itertools import groupby, islice, takewhile
 
 from cv18_qa import normalized
 
@@ -57,8 +57,9 @@ TRAILING_CREDIT = re.compile(
 NARRATIVE_START = re.compile(r"^\s*(?:nhắc lại|chuyện kể|tương truyền|xưa có)\b", re.IGNORECASE)
 TRAILING_TITLE_LIST = re.compile(r"\b(?:và|cùng|hoặc|hay|lẫn)\s+(?:kinh|sách|truyện|chú|bộ)\b", re.IGNORECASE)
 MAX_CREDIT_RECORDS = 12
-ATTRIBUTION_MODES = ("structured", "extended", "trailing", "scoped", "cross-page")
-SCOPED_MODES = {"scoped", "cross-page"}
+ATTRIBUTION_MODES = ("structured", "extended", "trailing", "scoped", "cross-page", "local-references")
+SCOPED_MODES = {"scoped", "cross-page", "local-references"}
+REFERENCE_MODES = {"cross-page", "local-references"}
 SCOPED_ALIASES = {"kinh thơ": "Kinh Thơ"}
 MANTRA_ALIASES = {"đại bi": "Đại Bi", "đại bi đà la ni": "Đại Bi"}
 MANTRA_NAME = re.compile(r"(?:" + "|".join(sorted(MANTRA_ALIASES, key=len, reverse=True)) + r")\b", re.IGNORECASE)
@@ -94,6 +95,19 @@ NAMED_FORMULA = re.compile(
 )
 FORMULA_ANAPHOR = re.compile(
     rf"{RECITATION}(?P<marker>(?i:(?:chú\s+)?chân\s+ngôn\s+(?:này|ấy|đó)))\b"
+)
+COMPOSITION = re.compile(
+    rf"\b(?i:(?:làm|soạn|viết)\s+(?:ra\s+)?(?:bài\s+văn|(?:bộ|quyển)\s+sách|tác\s+phẩm))"
+    rf"\s+{OPEN}(?P<title>{NAME}){CLOSE}(?=\s*[,;:])"
+)
+NUMBERED_PART = re.compile(
+    r"^\s*\d+\s+(?:bài|chương|thiên|quyển)\s+(?:trước|sau|đầu|cuối|tiếp)\b", re.IGNORECASE
+)
+GLOSS_HEAD = re.compile(rf"^\s*(?P<term>{NAME})\s+(?i:là|nghĩa\s+là)\s*:")
+BOOK_INTRODUCTION = re.compile(r"\b(?:một\s+(?:cuốn|quyển)|(?:cuốn|quyển)\s+sách)\s+", re.IGNORECASE)
+BOOK_REPORTED_TEXT = re.compile(
+    rf"\b(?i:trong|theo)\s+{OPEN}(?P<title>{NAME}){CLOSE}"
+    r"\s+(?i:(?:(?:có|lại|đã)\s+)?(?:nói|chép|ghi)(?:\s+rằng)?)\s*:?\s*(?=[“‘«\"])"
 )
 
 
@@ -515,6 +529,112 @@ def link_formula_references(rows, page_texts, sources):
             sources[record] = citation, page
 
 
+def paragraph_followers(rows, index, location, page_texts, sources):
+    """Read adjacent unattributed records within one verified printed paragraph."""
+    segment = rows[index]["extra"].get("segment")
+    if location is None or not segment:
+        return
+    for row in islice(rows, index + 1, None):
+        if (
+            row["id"] in sources or row["extra"].get("segment") != segment
+            or paragraph_location(row["viet"], row["extra"]["viet_pdf_pages"], page_texts) != location
+        ):
+            break
+        yield row
+
+
+def link_composition_parts(rows, page_texts, sources):
+    """Attribute an enumerated description of a named work to its title."""
+    for index, row in enumerate(rows):
+        text = unicodedata.normalize("NFC", row["viet"])
+        if row["id"] in sources or not text.rstrip().endswith(":"):
+            continue
+        matches = list(COMPOSITION.finditer(text))
+        if len(matches) != 1:
+            continue
+        match, = matches
+        title = match["title"]
+        if not title[0].isupper() or normalized(title) in NONSPECIFIC:
+            continue
+        pages = row["extra"]["viet_pdf_pages"]
+        location = paragraph_location(text[match.start():], pages, page_texts)
+        if location is None:
+            continue
+        followers = paragraph_followers(rows, index, location, page_texts, sources)
+        parts = list(takewhile(lambda part: NUMBERED_PART.match(part["viet"]), followers))
+        if not parts:
+            continue
+        page, _ = location
+        sources[row["id"]] = Citation(title, match[0], match.start(), match.end(), False, kind="reference"), page
+        for part in parts:
+            sources[part["id"]] = Citation(
+                title, match[0], 0, 0, False, kind="composition_part",
+                antecedent=row["id"], antecedent_page=page,
+            ), page
+
+
+def link_quote_glosses(rows, page_texts, sources):
+    """Link definitions of terms actually present inside a closed quotation."""
+    for index, row in enumerate(rows):
+        attributed = sources.get(row["id"])
+        if attributed is None:
+            continue
+        citation, page = attributed
+        if citation.kind != "quote":
+            continue
+        text = unicodedata.normalize("NFC", row["viet"])
+        body = text[citation.end:].lstrip()
+        closing = QUOTE_ENDS.get(body[:1])
+        if not closing or closing not in body:
+            continue
+        quoted = f" {normalized(body[1:body.index(closing)])} "
+        location = paragraph_location(text[citation.start:], (page,), page_texts)
+        for gloss in paragraph_followers(rows, index, location, page_texts, sources):
+            match = GLOSS_HEAD.match(unicodedata.normalize("NFC", gloss["viet"]))
+            term = normalized(match["term"]) if match else ""
+            if len(term.split()) < 2 or f" {term} " not in quoted:
+                break
+            sources[gloss["id"]] = (
+                replace(citation, start=0, end=0, kind="quote_gloss", antecedent=row["id"], antecedent_page=page),
+                page,
+            )
+
+
+def link_books_in_narratives(rows, page_texts, sources):
+    """Ground a reported quote in a book introduced by name earlier in the same section."""
+    for segment, passages in groupby(rows, key=lambda row: row["extra"].get("segment")):
+        if not segment:
+            continue
+        books = {}
+        for row in passages:
+            record = row["id"]
+            if record in sources:
+                continue
+            text = unicodedata.normalize("NFC", row["viet"])
+            matches = list(BOOK_REPORTED_TEXT.finditer(text))
+            if len(matches) == 1 and (book := books.get(normalized(matches[0]["title"]))):
+                match, = matches
+                introduction, intro_citation, intro_page = book
+                if introduction in sources and sources[introduction][0].work != intro_citation.work:
+                    continue
+                citation = Citation(
+                    intro_citation.work, match[0].strip(), match.start(), match.end(), False, kind="narrative_quote",
+                    antecedent=introduction, antecedent_page=intro_page,
+                )
+                if (page := citation_page(row, citation, page_texts)) is not None:
+                    sources.setdefault(introduction, (intro_citation, intro_page))
+                    sources[record] = citation, page
+                continue
+            for intro in BOOK_INTRODUCTION.finditer(text):
+                end = capital_name_end(text, intro.end())
+                name = text[intro.end():end].strip()
+                if len(name.split()) < 2 or normalized(name) in NONSPECIFIC:
+                    continue
+                citation = Citation(name, text[intro.start():end], intro.start(), end, False, kind="reference")
+                if (page := citation_page(row, citation, page_texts)) is not None:
+                    books.setdefault(normalized(name), (record, citation, page))
+
+
 def extract_sources(rows, known_aliases, page_texts, *, mode="structured"):
     sources = {}
     if mode in SCOPED_MODES:
@@ -540,7 +660,11 @@ def extract_sources(rows, known_aliases, page_texts, *, mode="structured"):
                 if citation is not None and (page := citation_page(row, citation, page_texts)) is not None:
                     sources[row["id"]] = citation, page
         add_quote_continuations(rows, page_texts, sources)
-    if mode == "cross-page":
+    if mode in REFERENCE_MODES:
         link_story_references(rows, page_texts, sources)
         link_formula_references(rows, page_texts, sources)
+    if mode == "local-references":
+        link_composition_parts(rows, page_texts, sources)
+        link_quote_glosses(rows, page_texts, sources)
+        link_books_in_narratives(rows, page_texts, sources)
     return sources
