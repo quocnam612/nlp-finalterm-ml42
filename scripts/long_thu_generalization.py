@@ -1,0 +1,129 @@
+"""Evaluate Long Thư on the fixed PDF-disjoint generalization sample."""
+
+import argparse
+import json
+from pathlib import Path
+
+from long_thu_holdout import FROZEN_FILES as HOLDOUT_FILES, HOLDOUT, HOLDOUT_LOCK
+from long_thu_independent import (
+    FILES as INDEPENDENT_FILES,
+    LOCK as INDEPENDENT_LOCK,
+    QUESTIONS as INDEPENDENT_QUESTIONS,
+    SOURCES as INDEPENDENT_SOURCES,
+    evidence_locations,
+    validate_annotations,
+    write_predictions,
+)
+from long_thu_sources import read_page_texts
+from long_thu_transfer import (
+    BOOK, DEVELOPMENT, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
+    run, sha256, validate_test_lock,
+)
+
+
+ANNOTATIONS = Path("data/long-thu-generalization.tsv")
+LOCK = Path("data/long-thu-generalization-lock.json")
+FILES = (ANNOTATIONS, INDEPENDENT_LOCK, Path("scripts/long_thu_generalization.py"))
+PREVIOUS = (DEVELOPMENT, TEST, HOLDOUT, INDEPENDENT_QUESTIONS, INDEPENDENT_SOURCES)
+
+
+def validate_generalization(annotations, records, page_layers):
+    pages = validate_annotations(annotations, [], records)["qa"]
+    earlier = [row for path in PREVIOUS for row in read_annotations(path)]
+    used_ids, used_pages = evidence_locations(earlier, records)
+    ids, raw_pages = evidence_locations(annotations, records)
+    if ids & used_ids or raw_pages & used_pages:
+        raise ValueError("Generalization evidence overlaps with earlier Long Thư annotations.")
+    for field in ("checked_excerpt", "cue"):
+        current = {normalized(row[field]) for row in annotations}
+        prior = {normalized(row[field]) for row in earlier if row.get(field)}
+        if current & prior:
+            raise ValueError(f"Generalization {field} occurs in an earlier set.")
+    for row in annotations:
+        page = row["page"]
+        printed_page = f" {page_layers[page].text} "
+        if any(f" {normalized(row[field])} " not in printed_page for field in ("printed_citation", "checked_excerpt")):
+            raise ValueError(f"Evidence text is missing from the stated PDF page: {row['record']}")
+    return pages, {row["work"] for row in earlier if row["work"]}
+
+
+def cohort(rows, method):
+    return {
+        "questions": len(rows),
+        "correct": sum(row["methods"][method]["correct"] for row in rows),
+        "answer_and_path": sum(
+            row["methods"][method]["correct"] and row["methods"][method]["path_exact"] for row in rows
+        ),
+        "abstained": sum(row["methods"][method]["choice"] is None for row in rows),
+        "automatic_graph_exact_with_known_candidates": sum(
+            row["methods"]["adapted_graph_linked"]["correct"]
+            and row["methods"]["adapted_graph_linked"]["path_exact"] for row in rows
+        ),
+    }
+
+
+def page_control(rows):
+    """Use gold candidate pages as a check on page proximity as a shortcut."""
+    correct = abstained = 0
+    for row in rows:
+        topic, *candidates = row["pdf_evidence"]
+        matching = [candidate for candidate in candidates if candidate["page"] == topic["page"]]
+        if len(matching) == 1:
+            correct += matching[0]["record"] == row["path"][-1][0]
+        else:
+            abstained += 1
+    return {"correct": correct, "abstained": abstained}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("corpus", type=Path)
+    parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
+    parser.add_argument("--page-text", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--attribution", choices=("scoped", "cross-page"), default="cross-page")
+    parser.add_argument("--llm", action="store_true")
+    parser.add_argument("--checkpoint", default=MODEL)
+    args = parser.parse_args()
+    args.annotations = ANNOTATIONS
+    args.split = "test"
+    args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
+    suffix = "-cross-page" if args.attribution == "cross-page" else ""
+    device = "" if args.llm else "-cpu"
+    args.output = args.output or Path(f"runs/long-thu-generalization{suffix}{device}")
+
+    manifests = ((LOCK, FILES), (INDEPENDENT_LOCK, INDEPENDENT_FILES), (HOLDOUT_LOCK, HOLDOUT_FILES))
+    for lock, files in manifests:
+        if {str(file): sha256(file) for file in files} != json.loads(lock.read_text(encoding="utf-8")):
+            raise ValueError(f"Generalization inputs differ from the frozen manifest: {lock}")
+    validate_test_lock(args)
+    records = {row["id"]: row for row in corpus_rows(args.corpus) if row["book"] == BOOK}
+    annotations = read_annotations(ANNOTATIONS)
+    pages, used_works = validate_generalization(annotations, records, read_page_texts(args.page_text, PDF))
+    metrics, rows = run(args)
+    method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"
+    for row in rows:
+        row["id"] = row["id"].replace("long-thu-test-", "long-thu-generalization-", 1)
+        row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works
+        row["same_page_as_topic"] = row["answer"] == row["pdf_evidence"][0]["page"]
+    metrics.update(
+        split="generalization", primary_method=method, evidence_pages=pages,
+        cited_works=len({row["work"] for row in annotations}),
+        new_works=len({row["work"] for row in annotations} - used_works),
+        cohorts={
+            "new_work": cohort([row for row in rows if not row["work_previously_annotated"]], method),
+            "seen_work": cohort([row for row in rows if row["work_previously_annotated"]], method),
+            "cross_page": cohort([row for row in rows if not row["same_page_as_topic"]], method),
+            "same_page": cohort([row for row in rows if row["same_page_as_topic"]], method),
+        },
+        topic_page_control_with_gold_candidate_pages=page_control(rows),
+    )
+    args.output.mkdir(parents=True, exist_ok=True)
+    summary = json.dumps(metrics, indent=2, ensure_ascii=False) + "\n"
+    (args.output / "metrics.json").write_text(summary, encoding="utf-8")
+    write_predictions(args.output / "predictions.jsonl", rows)
+    print(summary, end="")
+
+
+if __name__ == "__main__":
+    main()

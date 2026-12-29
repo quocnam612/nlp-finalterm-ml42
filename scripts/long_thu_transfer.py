@@ -1,0 +1,631 @@
+"""Transfer the CV18 citation QA executor to the Vietnamese Long Thư edition."""
+
+import argparse
+import csv
+import hashlib
+import json
+import random
+import re
+import unicodedata
+from collections import defaultdict
+from itertools import islice
+from pathlib import Path
+
+from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribution
+from cv18_qa import normalized
+from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
+from long_thu_sources import ATTRIBUTION_MODES, NARRATIVE_START, SCOPED_MODES, extract_sources, read_page_texts
+from pq_experiment import MODEL, MODEL_REVISION, score_compatibility
+
+
+BOOK = "Long Thư Tịnh Độ Văn"
+PDF = "mo_rong/LongThuTinhDo (txt Việt).pdf"
+PDF_SHA256 = "f5b2c44ba8a269fe175edf855857330b9b3d78932b204ae6ee7a02d079a05005"
+DEVELOPMENT = Path("data/long-thu-transfer.tsv")
+TEST = Path("data/long-thu-test.tsv")
+TEST_LOCK = Path("data/long-thu-test-lock.json")
+ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
+CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
+FOCUSED_PASSAGES = {"credited_passage", "continued_passage", "formula_anaphor"}
+REFERENCE_PASSAGES = {"reference", "internal_reference", "story_opening", "formula_reference"}
+OPENING_CUE = re.compile(
+    r"\b(?:mở đầu|phần đầu (?:của )?(?:câu chuyện|lời kể|đoạn trích)"
+    r"|(?:câu chuyện|lời kể|đoạn trích) (?:bắt đầu|khởi đầu))\b"
+)
+CITATION_NAMES = {
+    "Đại A Di Đà": ("Đại Di Đà Kinh", "Kinh Đại A Di Đà"),
+    "A Di Đà": ("Kinh A Di Đà", "A Di Đà Kinh"),
+    "Lăng Nghiêm": ("Kinh Lăng Nghiêm", "Lăng Nghiêm"),
+    "Hoa Nghiêm": ("Kinh Hoa Nghiêm", "Hoa Nghiêm Kinh"),
+    "Thập Lục Quán": ("Kinh Thập Lục Quán", "Thập Lục Quán Kinh"),
+}
+ALIASES = {normalized(alias): title for title, aliases in CITATION_NAMES.items() for alias in aliases}
+CITATION = re.compile(
+    r"\b(" + "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True)))
+    + r")(?: có| lại| đức phật| phật){0,3} (?:nói|dạy|chép)\b"
+)
+
+
+def adapted_attribution(record):
+    titles = {ALIASES[match[1]] for match in CITATION.finditer(normalized(record["viet"]))}
+    return next(iter(titles)) if len(titles) == 1 else None
+
+
+def read_annotations(annotations):
+    with annotations.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    for row in rows:
+        row["page"] = int(row["page"])
+        row["excerpt_record"] = row.get("excerpt_record") or row["record"]
+    return rows
+
+
+def validate_test_split(reviewed):
+    development = read_annotations(DEVELOPMENT)
+    for field in ("page", "checked_excerpt", "cue"):
+        test_values = {normalized(row[field]) if field != "page" else row[field] for row in reviewed}
+        dev_values = {normalized(row[field]) if field != "page" else row[field] for row in development}
+        if test_values & dev_values or (field != "page" and len(test_values) != len(reviewed)):
+            raise ValueError(f"Test {field} overlaps with development or repeats where uniqueness is required.")
+    test_records = {row[field] for row in reviewed for field in ("record", "excerpt_record")}
+    dev_records = {row[field] for row in development for field in ("record", "excerpt_record")}
+    if test_records & dev_records or len({row["record"] for row in reviewed}) != len(reviewed):
+        raise ValueError("Test citation and excerpt records overlap with development or repeat across annotations.")
+
+
+def sha256(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def test_inputs(corpus, pdf):
+    files = (
+        DEVELOPMENT, TEST, Path("scripts/long_thu_transfer.py"), Path("uv.lock"),
+        Path("scripts/cv18_qa.py"), Path("scripts/cv18_shortcuts.py"),
+        Path("scripts/cv18_experiment.py"), Path("scripts/pq_experiment.py"), Path("scripts/long_thu_sources.py"),
+    )
+    return {
+        "corpus_sha256": sha256(corpus), "pdf_sha256": sha256(pdf), "model_revision": MODEL_REVISION,
+        "files": {str(file): sha256(file) for file in files},
+    }
+
+
+def validate_test_lock(args):
+    lock = json.loads(TEST_LOCK.read_text(encoding="utf-8"))
+    revision = json.loads(ATTRIBUTION_LOCK.read_text(encoding="utf-8"))
+    expected = {**lock["inputs"], "files": {**lock["inputs"]["files"], **revision["files"]}}
+    if test_inputs(args.corpus, args.pdf) != expected:
+        raise ValueError("Long Thư test inputs differ from the frozen evaluation protocol.")
+    if args.attribution != "legacy" and sha256(args.page_text) != revision["page_text_sha256"]:
+        raise ValueError("The Vietnamese page-text layer differs from the evaluation revision.")
+    if args.llm and args.checkpoint != MODEL:
+        checkpoint = Path(args.checkpoint)
+        if {name: sha256(checkpoint / name) for name in CHECKPOINT_FILES} != lock["checkpoint_files"]:
+            raise ValueError("The checkpoint differs from the frozen Qwen snapshot.")
+
+
+def load_reviewed(annotations, pdf, records, split="dev"):
+    if sha256(pdf) != PDF_SHA256:
+        raise ValueError("The Long Thư PDF differs from the visually reviewed edition.")
+    reviewed = read_annotations(annotations)
+    if split == "test":
+        validate_test_split(reviewed)
+    pairs = defaultdict(list)
+    works = defaultdict(list)
+    record_index = {record: index for index, record in enumerate(records)}
+    for row in reviewed:
+        for field, record_id in (("printed_citation", row["record"]), ("checked_excerpt", row["excerpt_record"])):
+            record = records[record_id]
+            if record["extra"]["viet_file"] != PDF or row["page"] not in record["extra"]["viet_pdf_pages"]:
+                raise ValueError(f"Vietnamese-edition evidence mismatch: {record_id}")
+            if not normalized(row[field]) or normalized(row[field]) not in normalized(record["viet"]):
+                raise ValueError(f"Reviewed {field} differs from corpus: {record_id}")
+        if abs(record_index[row["excerpt_record"]] - record_index[row["record"]]) > 2:
+            raise ValueError(f"Evidence must be within two records of the citation: {row['record']}")
+        works[row["work"]].append(row)
+        pairs[row["pair"]].append(row)
+
+    previous = {}
+    for rows in works.values():
+        if len(rows) < 2:
+            raise ValueError("Each work needs a second verified citation.")
+        for source, target in zip(rows, rows[1:] + rows[:1], strict=True):
+            previous[target["record"]] = source
+    questions = []
+    generator = random.Random(73)
+    stem = (
+        "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
+        "Đoạn nào dẫn cùng kinh với đoạn chủ đề? Ghi số trang PDF của đoạn đó."
+    )
+    prefix = "long-thu-test" if split == "test" else "long-thu"
+    for pair, rows in pairs.items():
+        if len(rows) != 2:
+            raise ValueError(f"Each contrastive pair needs exactly two passages: {pair}")
+        first, second = generator.sample(rows, k=2)
+        if first["work"] == second["work"] or first["page"] == second["page"]:
+            raise ValueError(f"Matched choices must cite different works and use different pages: {pair}")
+        choices = [
+            {"label": label, "text": row["cue"], "record": row["record"]}
+            for label, row in zip("AB", (first, second), strict=True)
+        ]
+        text = stem + "\n" + "\n".join(f"{choice['label']}. {choice['text']}" for choice in choices)
+        for choice, row in zip(choices, (first, second), strict=True):
+            source = previous[row["record"]]
+            topic, work, target = source["record"], f"work:{row['work']}", row["record"]
+            questions.append({
+                "id": f"{prefix}-{pair}-{choice['label']}",
+                "topic": topic, "question": text, "question_stem": stem, "choices": choices,
+                "answer": row["page"], "correct_choice": choice["label"],
+                "path": (
+                    (topic, "attributes_to_work", work), (work, "quoted_in_passage", target),
+                    (target, "on_pdf_page", f"{PDF}#page={row['page']}"),
+                ),
+                "pdf_evidence": [
+                    {**item, "file": PDF, "method": "visual_review_of_pinned_pdf"}
+                    for item in (source, first, second)
+                ],
+            })
+    return questions
+
+
+def build_graph(rows, extractor, reviewed_pages=None):
+    graph = defaultdict(set)
+    labels = {}
+    locators = {}
+    attributions = {}
+    for row in rows:
+        pages = row["extra"].get("viet_pdf_pages", [])
+        record = row["id"]
+        if reviewed_pages and record in reviewed_pages:
+            pages = [reviewed_pages[record]]
+        if row["extra"].get("viet_file") != PDF or len(pages) != 1:
+            continue
+        page, = pages
+        page_id = f"{PDF}#page={page}"
+        labels[page_id] = page
+        evidence = [{"record": record, "file": PDF, "pdf_pages": pages}]
+        triples = [(record, "on_pdf_page", page_id)]
+        if title := extractor(row):
+            attributions[record] = title
+            work = f"work:{title}"
+            triples.extend(((record, "attributes_to_work", work), (work, "quoted_in_passage", record)))
+        for head, relation, tail in triples:
+            graph[head, relation].add(tail)
+            locators[head, relation, tail] = evidence
+    return graph, labels, locators, attributions
+
+
+def passage_windows(rows, titles, sources=None):
+    """Index the cited record with up to two neighbors on each side."""
+    windows = []
+    for index, row in enumerate(rows):
+        if row["id"] not in titles:
+            continue
+        section = row["extra"].get("section_viet")
+        pages = row["extra"]["viet_pdf_pages"]
+        citation, page = sources[row["id"]] if sources is not None else (None, None)
+        if citation and citation.kind == "trailing_credit" and not normalized(row["viet"][:citation.start]):
+            # The source-only note belongs in the graph, while retrieval ranks the credited text.
+            continue
+        neighbors = []
+        for direction in (-1, 1):
+            side = []
+            for distance in (1, 2):
+                offset = index + direction * distance
+                if not 0 <= offset < len(rows):
+                    break
+                neighbor = rows[offset]
+                neighbor_pages = neighbor["extra"].get("viet_pdf_pages", [])
+                same_page = page in neighbor_pages if citation else neighbor_pages == pages
+                if not same_page or neighbor["extra"].get("section_viet") != section:
+                    break
+                if citation and citation.credit_record:
+                    nearby = sources.get(neighbor["id"])
+                    if not nearby or nearby[0].credit_record != citation.credit_record or nearby[0].retrospective:
+                        break
+                elif neighbor["id"] in titles:
+                    if citation and direction == 1:
+                        next_citation, _ = sources[neighbor["id"]]
+                        if next_citation.kind == "continued_passage" and next_citation.antecedent == row["id"]:
+                            side.append(neighbor["viet"])
+                            continue
+                        if next_citation.kind not in REFERENCE_PASSAGES:
+                            prefix = unicodedata.normalize("NFC", neighbor["viet"])[:next_citation.start]
+                            if prefix.strip():
+                                side.append(prefix.strip())
+                    break
+                side.append(neighbor["viet"])
+            neighbors.append(side)
+        before, after = neighbors
+        anchor = row["viet"]
+        if citation:
+            anchor = unicodedata.normalize("NFC", anchor)
+            if citation.kind in REFERENCE_PASSAGES:
+                quoted = [anchor, *after]
+            elif citation.kind == "credited_passage":
+                continuation = after[:1] if anchor.rstrip().endswith((",", ":")) else []
+                quoted = [anchor, *continuation]
+            elif citation.kind in FOCUSED_PASSAGES:
+                quoted = [anchor]
+            elif citation.retrospective:
+                quoted = [*reversed(before), anchor[:citation.start]]
+                if citation.credit_record:
+                    anchor = anchor[:citation.end]
+            else:
+                quoted = [normalized(anchor[citation.end:]), *after]
+            if len(pages) > 1 and citation.kind not in REFERENCE_PASSAGES | FOCUSED_PASSAGES:
+                anchor = anchor[citation.start:]
+        else:
+            normalized_anchor = normalized(anchor)
+            marker = CITATION.search(normalized_anchor)
+            quoted = [normalized_anchor[marker.end():].strip().removeprefix("rằng "), *after]
+        context = [*reversed(before), anchor, *after]
+        if citation and citation.kind in FOCUSED_PASSAGES:
+            context = quoted
+        windows.append({**row, "viet": " ".join(context), "citation_text": " ".join(quoted).strip()})
+    return windows
+
+
+def qwen_passage_scores(windows, cues, checkpoint, instruction, field, label):
+    examples = ((instruction, cue, f"{label}: {row[field]}") for cue in cues for row in windows)
+    scores = iter(score_compatibility(examples, checkpoint, 32))
+    records = [row["id"] for row in windows]
+    return {cue: dict(zip(records, islice(scores, len(records)), strict=True)) for cue in cues}
+
+
+def contextual_scores(windows, cues, checkpoint):
+    records = [row["id"] for row in windows]
+    similarities = lexical_similarities(windows, cues)
+    lexical = {
+        cue: dict(zip(records, scores, strict=True))
+        for cue, scores in zip(cues, similarities, strict=True)
+    }
+    if checkpoint is None:
+        return lexical, None, {}, {}
+
+    instruction = (
+        "Xác định đoạn trích trong sách có diễn đạt cùng nội dung với gợi ý tiếng Việt hay không. "
+        "Chú ý chi tiết chủ đề, nhân vật và hành động. Dùng phần văn bản lân cận để hiểu câu trích."
+    )
+    context_support = qwen_passage_scores(windows, cues, checkpoint, instruction, "viet", "Câu trích")
+    focus_instruction = (
+        "Gợi ý mô tả lời dẫn từ một kinh. Xác định nội dung lời dẫn có khớp với gợi ý không. "
+        "Đối chiếu nhân vật, hành động, hình ảnh so sánh và quan hệ giữa chúng."
+    )
+    citation_support = qwen_passage_scores(windows, cues, checkpoint, focus_instruction, "citation_text", "Lời dẫn")
+    combined = {}
+    for cue in cues:
+        lexical_order = sorted(records, key=lexical[cue].get, reverse=True)
+        semantic_order = sorted(records, key=context_support[cue].get, reverse=True)
+        # Fuse ranks instead of adding scores on incompatible scales.
+        reciprocal_rank = {record: 1 / (10 + rank) for rank, record in enumerate(lexical_order, 1)}
+        combined[cue] = {
+            record: reciprocal_rank[record] + 1 / (10 + rank)
+            for rank, record in enumerate(semantic_order, 1)
+        }
+    return lexical, combined, context_support, citation_support
+
+
+def assign_passages(question, scores, titles):
+    """Link both cues jointly, with one citation of the topic work and one of another work."""
+    topic = question["topic"]
+    work = titles.get(topic)
+    if work is None:
+        return {}, None
+
+    first, second = question["choices"]
+    by_label = {choice["label"]: scores[choice["text"]] for choice in (first, second)}
+    ranked = {
+        label: sorted(
+            (record for record in similarity if record != topic),
+            key=similarity.get, reverse=True,
+        )
+        for label, similarity in by_label.items()
+    }
+    same, different = {}, {}
+    for label, candidates in ranked.items():
+        same[label] = next((record for record in candidates if titles[record] == work), None)
+        different[label] = next((record for record in candidates if titles[record] != work), None)
+    options = [
+        {"A": same["A"], "B": different["B"]},
+        {"A": different["A"], "B": same["B"]},
+    ]
+    feasible = [pair for pair in options if None not in pair.values()]
+    shortlist = {label: candidates[:5] for label, candidates in ranked.items()}
+    if not feasible:
+        return shortlist, None
+    best = max(feasible, key=lambda pair: sum(by_label[label][record] for label, record in pair.items()))
+    linked = {**question, "choices": [
+        {**choice, "record": best[choice["label"]]} for choice in (first, second)
+    ]}
+    return shortlist, linked
+
+
+def verify_passages(linked, titles, context_support, citation_support, focused_records=()):
+    """Revisit unsupported links without changing the works assigned to A and B."""
+    choices = []
+    for choice in linked["choices"]:
+        cue, selected = choice["text"], choice["record"]
+        if selected not in focused_records and context_support[cue][selected] <= 0:
+            # The model's yes/no log odds cross zero when it favors a match.
+            scores = citation_support[cue]
+            work = titles[selected]
+            candidate = max(
+                (record for record in scores if record != linked["topic"] and titles[record] == work),
+                key=scores.get,
+            )
+            if scores[candidate] > 0:
+                choice = {**choice, "record": candidate}
+        choices.append(choice)
+    return {**linked, "choices": choices}
+
+
+def competing_citations_by_page(sources):
+    by_work_and_page = defaultdict(list)
+    for record, (citation, page) in sources.items():
+        if citation.kind not in FOCUSED_PASSAGES:
+            by_work_and_page[citation.work, page].append(record)
+    return {record: group for group in by_work_and_page.values() if len(group) > 1 for record in group}
+
+
+def verify_same_page(linked, competitors, citation_support):
+    """Resolve passages with the same work and page using the cited wording."""
+    choices = []
+    for choice in linked["choices"]:
+        selected = choice["record"]
+        scores = citation_support[choice["text"]]
+        candidate = max(
+            (record for record in competitors.get(selected, (selected,)) if record in scores and record != linked["topic"]),
+            key=scores.get,
+        )
+        if scores[candidate] > max(0, scores[selected]):
+            choice = {**choice, "record": candidate}
+        choices.append(choice)
+    return {**linked, "choices": choices}
+
+
+def credited_narrative_openings(records, sources):
+    """Index marked openings by the printed credit that bounds the story."""
+    return {
+        citation.credit_record: record
+        for record, (citation, _) in sources.items()
+        if citation.kind == "credited_passage" and NARRATIVE_START.search(records[record]["viet"])
+    }
+
+
+def verify_narrative_opening(linked, sources, openings, lexical, citation_support):
+    """Resolve an opening cue against a supported opening of the same story."""
+    choices = []
+    for choice in linked["choices"]:
+        cue, selected = choice["text"], choice["record"]
+        if OPENING_CUE.search(normalized(cue)):
+            citation, _ = sources[selected]
+            opener = openings.get(citation.credit_record)
+            if (
+                opener and opener not in {selected, linked["topic"]}
+                and lexical[cue][opener] >= lexical[cue][selected]
+                and citation_support[cue][opener] > 0
+            ):
+                choice = {**choice, "record": opener}
+        choices.append(choice)
+    return {**linked, "choices": choices}
+
+
+def run(args):
+    rows = [row for row in corpus_rows(args.corpus) if row["book"] == BOOK]
+    records = {row["id"]: row for row in rows}
+    split = args.split
+    questions = load_reviewed(args.annotations, args.pdf, records, split)
+    strict, _, _, strict_titles = build_graph(rows, work_attribution)
+    sources = None
+    if args.attribution != "legacy":
+        sources = extract_sources(
+            rows, ALIASES, read_page_texts(args.page_text, PDF), mode=args.attribution,
+        )
+        graph, labels, locators, titles = build_graph(
+            rows,
+            lambda row: sources[row["id"]][0].work if row["id"] in sources else None,
+            {record: page for record, (_, page) in sources.items()},
+        )
+        for record, (citation, _) in sources.items():
+            work = f"work:{citation.work}"
+            for edge in ((record, "attributes_to_work", work), (work, "quoted_in_passage", record)):
+                evidence = locators[edge][0]
+                evidence["printed_citation"] = citation.marker
+                if citation.kind != "quote":
+                    evidence["citation_kind"] = citation.kind
+                if citation.antecedent:
+                    evidence["antecedent_record"] = citation.antecedent
+                if citation.antecedent_page is not None:
+                    evidence["antecedent_pdf_pages"] = [citation.antecedent_page]
+                if citation.credit_record:
+                    evidence["credit_record"] = citation.credit_record
+                    evidence["credit_pdf_pages"] = [citation.credit_page]
+    else:
+        graph, labels, locators, titles = build_graph(rows, adapted_attribution)
+    page_competitors = competing_citations_by_page(sources) if sources is not None else {}
+    if args.llm and args.attribution in SCOPED_MODES:
+        openings = credited_narrative_openings(records, sources)
+    # Inherited sources already use the exact body as the scorer's input.
+    focused_records = {
+        record for record, (citation, _) in (sources or {}).items() if citation.kind in FOCUSED_PASSAGES
+    }
+    if split == "test":
+        reviewed = {item["record"]: item for row in questions for item in row["pdf_evidence"]}
+        reviewed_graph, reviewed_labels, reviewed_locators, _ = build_graph(
+            rows, lambda row: reviewed.get(row["id"], {}).get("work"),
+            {record: item["page"] for record, item in reviewed.items()},
+        )
+    available = [row["id"] for row in rows if (row["id"], "on_pdf_page") in graph]
+    by_work = defaultdict(list)
+    for record in available:
+        if title := titles.get(record):
+            by_work[title].append(record)
+    record_index = {row["id"]: index for index, row in enumerate(rows)}
+    query_scores = lexical_similarities(rows, [row["question"] for row in questions], bilingual=True)
+    cues = list(dict.fromkeys(choice["text"] for row in questions for choice in row["choices"]))
+    cue_scores = dict(zip(cues, lexical_similarities(rows, cues, bilingual=True), strict=True))
+    windows = passage_windows(rows, titles, sources)
+    lexical = {
+        cue: {row["id"]: similarities[record_index[row["id"]]] for row in windows}
+        for cue, similarities in cue_scores.items()
+    }
+    context, combined, context_support, citation_support = contextual_scores(
+        windows, cues, args.checkpoint if args.llm else None
+    )
+    paired_methods = {"joint_lexical": lexical, "joint_context": context}
+    if combined is not None:
+        paired_methods["joint_context_qwen"] = combined
+    if args.llm:
+        inputs = [(row, None) for row in questions] + [(row, records[row["topic"]]) for row in questions]
+        qwen = iter(qwen_choices(inputs, records, args.checkpoint, 32))
+        masked = [next(qwen) for _ in questions]
+        visible = [next(qwen) for _ in questions]
+
+    traces = []
+    for index, (row, similarities) in enumerate(zip(questions, query_scores, strict=True)):
+        topic = row["topic"]
+        filtered = by_work.get(titles.get(topic)) or available
+        ranked = {}
+        linked_records = {}
+        inputs = {
+            "tfidf_target_only": (row, (lexical_choice(row["choices"], similarities, record_index), ())),
+            "unchanged_vi_chanh_graph": (row, graph_choice(row, topic, strict)),
+            "adapted_graph_linked": (row, graph_choice(row, topic, graph)),
+        }
+        if split == "test":
+            inputs["reviewed_graph_linked"] = (row, graph_choice(row, topic, reviewed_graph))
+        for method, pool in (("retrieve_then_graph", available), ("filtered_then_graph", filtered)):
+            ranked[method] = {
+                choice["label"]: sorted(pool, key=lambda record: -cue_scores[choice["text"]][record_index[record]])[:5]
+                for choice in row["choices"]
+            }
+            linked = {**row, "choices": [
+                {**choice, "record": ranked[method][choice["label"]][0]} for choice in row["choices"]
+            ]}
+            linked_records[method] = {choice["label"]: choice["record"] for choice in linked["choices"]}
+            inputs[method] = (linked, graph_choice(linked, topic, graph))
+        for method, scores in paired_methods.items():
+            ranked[method], linked = assign_passages(row, scores, titles)
+            if linked is None:
+                inputs[method] = (row, (None, ()))
+                continue
+            linked_records[method] = {choice["label"]: choice["record"] for choice in linked["choices"]}
+            inputs[method] = (linked, graph_choice(linked, topic, graph))
+        if args.llm:
+            rerank = "joint_context_qwen_verified"
+            base = "joint_context_qwen"
+            ranked[rerank] = ranked[base]
+            linked, (choice, path) = inputs[base]
+            if base in linked_records:
+                linked = verify_passages(linked, titles, context_support, citation_support, focused_records)
+                linked_records[rerank] = {choice["label"]: choice["record"] for choice in linked["choices"]}
+                choice, path = graph_choice(linked, topic, graph)
+            inputs.update({
+                rerank: (linked, (choice, path)),
+                "qwen_target_only": (row, (masked[index], ())),
+                "qwen_with_source": (row, (visible[index], ())),
+            })
+            if sources is not None:
+                same_page = "joint_context_qwen_page_verified"
+                ranked[same_page] = ranked[rerank]
+                if rerank in linked_records:
+                    linked = verify_same_page(linked, page_competitors, citation_support)
+                    linked_records[same_page] = {choice["label"]: choice["record"] for choice in linked["choices"]}
+                    choice, path = graph_choice(linked, topic, graph)
+                inputs[same_page] = (linked, (choice, path))
+                if args.attribution in SCOPED_MODES:
+                    opening_verified = "joint_context_qwen_opening_verified"
+                    ranked[opening_verified] = ranked[same_page]
+                    if same_page in linked_records:
+                        linked = verify_narrative_opening(linked, sources, openings, context, citation_support)
+                        linked_records[opening_verified] = {
+                            choice["label"]: choice["record"] for choice in linked["choices"]
+                        }
+                        choice, path = graph_choice(linked, topic, graph)
+                    inputs[opening_verified] = (linked, (choice, path))
+        methods = {}
+        for method, (question, (choice, path)) in inputs.items():
+            if method == "reviewed_graph_linked":
+                result = prediction(question, choice, path, reviewed_graph, reviewed_labels, records, reviewed_locators)
+            else:
+                result = prediction(question, choice, path, graph, labels, records, locators)
+            result["correct"] = choice == row["correct_choice"] and result["answer"] == row["answer"]
+            result["path_exact"] = path == row["path"]
+            methods[method] = result
+        traces.append({**row, "retrieved": ranked, "linked_records": linked_records, "methods": methods})
+
+    outcomes = {}
+    for method in traces[0]["methods"]:
+        outcomes[method] = {
+            "option_correct": sum(row["methods"][method]["choice"] == row["correct_choice"] for row in traces),
+            "correct": sum(row["methods"][method]["correct"] for row in traces),
+            "path_exact": sum(row["methods"][method]["path_exact"] for row in traces),
+            "answer_and_path": sum(
+                row["methods"][method]["correct"] and row["methods"][method]["path_exact"] for row in traces
+            ),
+            "abstained": sum(row["methods"][method]["choice"] is None for row in traces),
+        }
+        if method in traces[0]["retrieved"]:
+            for limit in (1, 5):
+                outcomes[method][f"target_at_{limit}"] = sum(
+                    row["path"][-1][0] in row["retrieved"][method].get(row["correct_choice"], [])[:limit]
+                    for row in traces
+                )
+            outcomes[method]["duplicate_links"] = sum(
+                len(links) == 2 and links["A"] == links["B"]
+                for row in traces
+                if (links := row["linked_records"].get(method))
+            )
+    coverage = defaultdict(int)
+    for row in questions:
+        source, first, second = row["pdf_evidence"]
+        target = next(item for item in (first, second) if item["record"] == row["path"][-1][0])
+        source_found, target_found = (titles.get(item["record"]) == item["work"] for item in (source, target))
+        coverage["source"] += source_found
+        coverage["target"] += target_found
+        coverage["source_and_target"] += source_found and target_found
+        coverage["all_three"] += all(titles.get(item["record"]) == item["work"] for item in (source, first, second))
+    return {
+        "book": BOOK, "pdf_sha256": PDF_SHA256, "questions": len(traces),
+        "split": split, "pairs": len(traces) // 2,
+        "attribution_mode": args.attribution,
+        "indexed_vietnamese_records": len(rows),
+        "reranker": args.checkpoint if args.llm else None,
+        "reranker_revision": MODEL_REVISION if args.llm else None,
+        "recognized_attributions": {"unchanged": len(strict_titles), "adapted": len(titles)},
+        "indexed_works": len(set(titles.values())),
+        "gold_attribution_coverage": dict(coverage), "methods": outcomes,
+    }, traces
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("corpus", type=Path)
+    parser.add_argument("--split", choices=("dev", "test"), default="dev")
+    parser.add_argument("--annotations", type=Path)
+    parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
+    parser.add_argument("--attribution", choices=("legacy", *ATTRIBUTION_MODES), default="trailing")
+    parser.add_argument("--page-text", type=Path, help="Vietnamese page-text JSONL from the midterm corpus")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--llm", action="store_true")
+    parser.add_argument("--checkpoint", default=MODEL)
+    args = parser.parse_args()
+    args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
+    if args.split == "test":
+        if args.annotations is not None:
+            parser.error("The test split always uses the frozen test annotations.")
+        validate_test_lock(args)
+        args.annotations = TEST
+    else:
+        args.annotations = args.annotations or DEVELOPMENT
+    suffix = {"legacy": "", "structured": "-sources"}.get(args.attribution, f"-{args.attribution}")
+    args.output = args.output or Path(f"runs/long-thu-{args.split}{suffix}")
+    result, traces = run(args)
+    args.output.mkdir(parents=True, exist_ok=True)
+    metrics = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    (args.output / "metrics.json").write_text(metrics, encoding="utf-8")
+    (args.output / "predictions.jsonl").write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in traces), encoding="utf-8"
+    )
+    print(metrics, end="")

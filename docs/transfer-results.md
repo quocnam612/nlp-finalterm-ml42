@@ -1,0 +1,284 @@
+# Kiểm tra chuyển sang sách khác và mở rộng benchmark ML42
+
+## Long Thư Tịnh Độ Văn
+
+Bộ phát triển gồm 14 câu hỏi số trang, theo bảy cặp đối chứng từ năm nhóm tên kinh. Mỗi cặp dùng hai gợi ý giống nhau. Thay đoạn chủ đề làm đổi phương án đúng. Các trích dẫn được đọc trực tiếp trên PDF bản Việt vì lớp chữ có lỗi mã hóa. Tệp chú giải giữ mã bản ghi, trang PDF, tên kinh in trên trang và vế đã đối chiếu. Chỉ mục tìm kiếm gồm 3.320 bản ghi có tiếng Việt. [Chú giải phát triển](../data/long-thu-transfer.tsv)
+
+So sánh dưới đây dùng riêng 20 câu hỏi số trang của Vi Chánh để giữ cùng loại đầu ra. Các hàng duyệt đồ thị tính cả đáp án và đường dẫn. Qwen chọn một trong hai đoạn đã liên kết và đọc số trang tương ứng.
+
+| Cấu hình | Vi Chánh | Long Thư |
+| --- | ---: | ---: |
+| TF–IDF khi ẩn đoạn chủ đề | 10/20 | 7/14 |
+| Qwen khi ẩn đoạn chủ đề | 10/20 | 7/14 |
+| Qwen khi có đoạn chủ đề | 13/20 | 7/14 |
+| Duyệt đồ thị khi có sẵn mã ứng viên | 20/20 | 14/14 |
+| Tự tìm đoạn ứng viên rồi duyệt đồ thị | 10/20 | 3/14 |
+| Lọc ứng viên theo tên nguồn trích rồi duyệt đồ thị | 9/20 | 1/14 |
+
+Quy tắc `Sách … viết:` của Vi Chánh nhận diện 0 trích dẫn ở Long Thư. Cấu hình giữ nguyên quy tắc này từ chối cả 14 câu. Sau khi bổ sung cách ghi tên kinh và các động từ dẫn của Long Thư, bộ trích cạnh nhận diện được 26 bản ghi. Đây là phép thử chuyển sách có điều chỉnh bộ nhận dạng trích dẫn, với Qwen và bộ duyệt đồ thị được dùng lại.
+
+Lọc ứng viên theo nguồn nâng top-1 tìm đúng đoạn trên Long Thư từ 3/14 lên 9/14 và top-5 từ 3/14 lên 13/14. Tuy nhiên, năm câu có cả hai gợi ý trỏ tới cùng một bản ghi. Đường dẫn không thể xác định được phương án ở những câu đó. Trên Vi Chánh, kết quả 14/40 lên 20/40 của toàn bộ test gồm cả câu chép vế tiếng Việt. Riêng câu hỏi số trang giảm từ 10/20 xuống 9/20. [Kết quả toàn bộ test Vi Chánh](final-results.md)
+
+### Cải thiện tìm đoạn trên bộ phát triển
+
+Mỗi gợi ý được chấm với 26 bản ghi có nguồn trích nhận diện được. Hệ thống gán hai gợi ý đồng thời. Một đoạn phải dẫn cùng kinh với đoạn chủ đề, đoạn còn lại phải dẫn kinh khác, và đoạn chủ đề được loại khỏi ứng viên. Với mỗi cách gán, hệ thống chọn hai đoạn có tổng điểm cao nhất rồi dùng bộ duyệt đồ thị hiện có để lấy số trang và đường dẫn.
+
+Phương án có ngữ cảnh thêm tối đa hai bản ghi liền kề về mỗi phía, trong cùng trang PDF và cùng mục, dừng khi gặp một bản ghi trích dẫn khác. Qwen3-Reranker-0.6B chấm nội dung gợi ý với đoạn có ngữ cảnh. Hệ thống cộng nghịch đảo thứ hạng TF–IDF và Qwen theo công thức `1 / (10 + rank)` cho mỗi thứ hạng, tính từ 1. Thuật toán nhận gợi ý, bản ghi chủ đề và cạnh nhận diện từ corpus. Mã đoạn đáp án của bộ chú giải chỉ dùng để chấm kết quả của các phương án mới.
+
+| Cấu hình tự tìm đoạn | Đúng phương án A/B | Đúng cả số trang và đường dẫn | Hai gợi ý cùng trỏ một đoạn |
+| --- | ---: | ---: | ---: |
+| TF–IDF, lấy đoạn hạng đầu cho mỗi gợi ý | 3/14 | 3/14 | 0/14 |
+| Lọc theo nguồn rồi lấy đoạn hạng đầu | 2/14 | 1/14 | 5/14 |
+| Gán cặp đồng thời, TF–IDF | 14/14 | 9/14 | 0/14 |
+| Gán cặp đồng thời, TF–IDF có ngữ cảnh | 14/14 | 9/14 | 0/14 |
+| Gán cặp đồng thời, TF–IDF và Qwen có ngữ cảnh | 14/14 | **13/14** | **0/14** |
+
+Ở `long-thu-01-B`, gán đồng thời sửa lỗi hai gợi ý cùng trỏ tới trang 24. Câu `long-thu-02-B` cần thêm một lượt kiểm tra vì trang 31 về các Bồ Tát và trang 44 về Đại Y Vương cùng dẫn Đại A Di Đà. Nếu Qwen nghiêng về “no” hoặc hòa khi chấm ứng viên đã gán với ngữ cảnh đầy đủ, hệ thống chấm lại các đoạn cùng dẫn kinh đó. Đầu vào lượt này bắt đầu sau động từ dẫn và giữ tối đa hai bản ghi tiếp nối trong phạm vi trang và mục. Hệ thống chỉ thay đoạn khi phiên bản tập trung có điểm log-odds `yes − no` dương. Cách này sửa `long-thu-02-B` từ trang 31 sang trang 44 trong lượt chạy lại bộ phát triển, đạt **14/14** cả số trang và đường dẫn. Mốc top-1 và top-5 vẫn đo danh sách trước bước kiểm tra này.
+
+### Tập test Long Thư
+
+Tập test gồm 16 câu số trang, theo tám cặp từ 16 đoạn trích trên 14 trang PDF và bảy tác phẩm. Mỗi cặp có một câu đáp án A và một câu đáp án B. Toàn bộ mã bản ghi, trang PDF, vế trích và gợi ý trong phần chú giải tách khỏi 14 câu phát triển. Hai tác phẩm đã xuất hiện trong bộ phát triển. Năm tên nguồn còn lại nằm ngoài danh mục của bộ nhận dạng ban đầu. Mỗi tên kinh và vế dẫn được đối chiếu trực tiếp trong ấn bản PDF đã ghim. Khi tên kinh và vế dẫn ở hai bản ghi, tệp chú giải giữ cả hai mã. [Chú giải test](../data/long-thu-test.tsv) · [Hash dữ liệu, mã chạy và checkpoint của lượt đầu](../data/long-thu-test-lock.json)
+
+| Cấu hình trên test | Đúng A/B | Đúng phương án và trang | Đúng trang và đường dẫn | Từ chối |
+| --- | ---: | ---: | ---: | ---: |
+| TF–IDF khi ẩn đoạn chủ đề, có mã ứng viên | 8/16 | 8/16 | — | 0 |
+| Qwen khi ẩn đoạn chủ đề, có mã ứng viên | 8/16 | 7/16 | — | 0 |
+| Qwen khi có đoạn chủ đề và mã ứng viên | 12/16 | 11/16 | — | 0 |
+| Tự tìm từng ứng viên rồi duyệt | 0/16 | 0/16 | 0/16 | 16 |
+| Lọc theo nguồn rồi tìm từng ứng viên | 1/16 | 0/16 | 0/16 | 15 |
+| Gán cặp với TF–IDF | 4/16 | 2/16 | 2/16 | 10 |
+| Gán cặp với TF–IDF có ngữ cảnh | 6/16 | 4/16 | 4/16 | 10 |
+| Gán cặp với TF–IDF và Qwen có ngữ cảnh | 4/16 | 4/16 | 4/16 | 10 |
+| Gán cặp và kiểm tra lại lời trích | 4/16 | 4/16 | **4/16** | 10 |
+| Có sẵn mã ứng viên, dùng cạnh tự trích | 6/16 | 6/16 | 6/16 | 10 |
+| Có sẵn mã ứng viên và cạnh đã đối chiếu PDF | 16/16 | 16/16 | 16/16 | 0 |
+
+Bộ nhận dạng ban đầu tạo đúng cạnh nguồn và cạnh đoạn đích ở 6/16 câu. Pipeline đúng cả trang lẫn đường dẫn ở 4/6 câu này. Ở hai câu còn lại, đoạn đúng nằm ngay trước hoặc sau cụm dẫn trong bản ghi lân cận. Khi dùng Qwen, pipeline chọn nhầm trang 58, nơi tác giả nhắc cả Đại A Di Đà lẫn Thập Lục Quán, vì bộ trích cạnh chỉ ghi Thập Lục Quán cho đoạn đó. Mười câu từ chối có nguồn chủ đề nằm ngoài danh mục nhận dạng. Bước kiểm tra lời trích sửa một câu phát triển và giữ nguyên 4/16 trên test. Đối chứng Qwen có đoạn chủ đề chọn đúng 12 phương án, trong đó một đoạn đúng trải qua hai trang theo corpus nên bộ đọc trang tự động không trả số.
+
+Giao thức giữ chỉ mục đầy đủ của cùng một ấn bản, với các câu và trang bằng chứng đã tách khỏi bộ phát triển. Cỡ mẫu nhỏ và các câu phụ thuộc theo cặp. Kết quả 16/16 với cạnh và mã đã đối chiếu đo bước duyệt đồ thị khi đã có đủ dữ liệu. Các cấu hình tự tìm đoạn chỉ dùng bản ghi chủ đề, gợi ý và cạnh tự trích. Hash được chốt trước lượt chấm test.
+
+### Mở rộng nhận dạng tên nguồn
+
+Bộ nhận dạng mới tìm tên viết hoa sau `Kinh` hay `Sách`, hoặc trước hậu tố `Kinh`, kết hợp với động từ dẫn hoặc chỉ mục quyển, phẩm, chương, đoạn. Nó gom một số biến thể viết tên như `Sách Châu Dịch` và `Kinh Dịch` và bỏ qua cụm dẫn chung nhiều tác phẩm, như ở trang 58. Khi một bản ghi trải qua nhiều trang, hệ thống tìm vị trí cụm dẫn trong lớp chữ theo trang của corpus giữa kỳ. Cách này định vị lời dẫn Châu Dịch ở trang 21. Với cụm dẫn ở sau lời trích như ở trang 70, Qwen chấm nội dung đứng trước cụm dẫn.
+
+Bộ câu hỏi, đáp án và checkpoint Qwen giữ nguyên giữa hai lần chấm. Lượt kiểm tra lời trích tiếp tục chuẩn hóa câu chứa cụm dẫn theo cách cũ. Trên bộ phát triển, pipeline đạt 14/14 đường dẫn và trả đúng trang 44 cho `long-thu-02-B`. Bộ nhận dạng được sửa sau khi xem các lỗi trên test nên kết quả dưới đây là đánh giá lại trên 16 câu đã biết. [Mã nhận dạng](../scripts/long_thu_sources.py) · [Hash bản đánh giá lại và lớp chữ](../data/long-thu-attribution-lock.json)
+
+| Chỉ số trên bộ test | Nhận dạng ban đầu | Nhận dạng theo cụm dẫn |
+| --- | ---: | ---: |
+| Bản ghi có nguồn trong chỉ mục | 26 | 50 |
+| Tên nguồn khác nhau trong chỉ mục | 5 | 24 |
+| Có đúng nguồn ở cả đoạn chủ đề và đoạn đáp án | 6/16 | 16/16 |
+| Gán cặp có ngữ cảnh, chỉ dùng TF–IDF, đúng trang và đường dẫn | 4/16 | 13/16 |
+| Gán cặp có Qwen, đúng phương án và trang | 4/16 | 16/16 |
+| Gán cặp có Qwen, đúng trang và đường dẫn | 4/16 | 15/16 |
+| Từ chối ở cấu hình Qwen | 10/16 | 0/16 |
+
+Với câu `long-thu-test-02-A`, hệ thống xác định đúng nguồn Lăng Nghiêm và số trang 144. Nó chọn mục dẫn “Kinh Lăng Nghiêm quyển 1” thay cho đoạn cùng trang nói về vọng tưởng tan đi, nên mất điểm đường dẫn. Khi có sẵn mã ứng viên, các cạnh tự trích đã đủ để duyệt đúng 16/16 câu. Bước chấm Qwen có hoặc không có lượt kiểm tra lại lời trích đều đạt 15/16 đường dẫn trong lần chạy lại này.
+
+### Phân biệt đoạn cùng nguồn trên cùng trang
+
+Sau khi đã liên kết một gợi ý với ứng viên, hệ thống lấy các đoạn trích có cùng tên nguồn và số trang PDF trong chỉ mục. Trong nhóm này, nó dùng điểm Qwen chấm riêng lời trích, gồm cả phần diễn nghĩa trong cửa sổ trích dẫn. Đoạn thay thế phải có điểm dương và cao hơn đoạn đang chọn. Mã đoạn chủ đề bị loại khỏi danh sách. Cách này giữ nguyên tên nguồn và trang, đồng thời kiểm tra nội dung làm bằng chứng ngay cả khi điểm Qwen của đoạn có ngữ cảnh đã dương.
+
+Trên cùng 16 câu và cùng checkpoint, số câu đúng cả trang lẫn đường dẫn tăng từ **15/16 lên 16/16**. Câu `long-thu-test-02-A` giữ đáp án trang 144 và chuyển sang đúng đoạn Lăng Nghiêm nói về vọng tưởng tan đi. Cả 16 đường dẫn có đủ ba cạnh. Lượt đánh giá này dùng lại tập câu đã dùng để phân tích lỗi.
+
+### Tập kiểm tra tổng quát hóa trên trích dẫn mới
+
+Lần chấm này dùng 14 câu mới theo bảy cặp đổi đoạn chủ đề. Tập chú giải có 14 đoạn trên 11 trang PDF, thuộc năm tác phẩm. Sáu đoạn trích lời kinh và tám đoạn dẫn chiếu tên tác phẩm trong phần bình luận hoặc câu chuyện. Ba tác phẩm lần đầu xuất hiện trong chú giải. Từng tên nguồn và đoạn bằng chứng được đối chiếu trực tiếp trên PDF. Tập mới tách khỏi cả dev và test trước theo mã bản ghi, trang PDF, gợi ý và vế bằng chứng. Hai lời dẫn Di Đà Sớ Sao cùng ở trang 14, trong đó lời thứ hai dùng cụm “trong kinh ấy”. [Tập câu mới](../data/long-thu-holdout.tsv)
+
+Ở lượt đầu, nhóm giữ cố định mã nhận dạng, bộ tìm đoạn, chỉ mục ấn bản và checkpoint Qwen. Script kiểm tra độ tách biệt, xác thực hash và gọi lại pipeline cũ. Nhóm chốt dữ liệu trước lượt chấm đầu để thử khả năng chuyển sang đoạn và cách dẫn nguồn mới trong cùng ấn bản. [Mã chạy tập mới](../scripts/long_thu_holdout.py) · [Hash dữ liệu và mã chạy hiện tại](../data/long-thu-holdout-lock.json)
+
+| Chỉ số | Test đã dùng để phân tích lỗi | Tập mới với pipeline cố định |
+| --- | ---: | ---: |
+| Nhận đúng nguồn của đoạn chủ đề | 16/16 | 4/14 |
+| Nhận đúng nguồn của đoạn đáp án | 16/16 | 4/14 |
+| Nhận đúng nguồn ở cả hai đoạn | 16/16 | 0/14 |
+| Đúng cả trang và đường dẫn khi tự tìm đoạn | 16/16 | 0/14 |
+| Số câu từ chối khi tự tìm đoạn | 0 | 13 |
+| Qwen chọn đúng phương án và trang khi có mã ứng viên và thấy đoạn chủ đề | 12/16 | 11/14 |
+| Qwen chọn đúng phương án và trang khi có mã ứng viên và ẩn đoạn chủ đề | 8/16 | 7/14 |
+| Duyệt đúng đường dẫn khi có mã ứng viên và cạnh đã kiểm chứng | 16/16 | 14/14 |
+
+Bộ nhận dạng lấy đúng nguồn ở 4/6 đoạn có lời trích và 0/8 đoạn dẫn chiếu tên tác phẩm. Hai lời trích bị bỏ sót gồm câu hồi chỉ “trong kinh ấy” ở trang 14 và lời Kinh Lăng Già ở trang 130, nơi tên kinh cách động từ dẫn bởi phần nêu người nói và người nghe. TF–IDF dò trực tiếp trên toàn chỉ mục đưa đoạn đáp án vào top-5 ở 8/14 câu. Câu duy nhất pipeline trả lời, `long-thu-holdout-05-B`, gán nhầm đoạn ở trang 43 cho gợi ý về việc dùng tiền mua giấy chép kinh ở trang 73.
+
+Kết quả cho thấy độ phủ cạnh nguồn suy giảm khi kiểu dẫn thay đổi, kể cả ở hai lời trích trực tiếp. Không câu nào trong tập mới có đồng thời hai cạnh nguồn cần thiết để khớp đường dẫn. Cỡ mẫu là bảy cặp và có tám dẫn chiếu tên tác phẩm, vì vậy tỷ lệ này phản ánh phép thử các cách dẫn đã chọn trong cùng ấn bản.
+
+### Đánh giá lại sau khi mở rộng nhận dạng dẫn nguồn
+
+Bộ nhận dạng bổ sung ba kiểu cấu trúc. Cụm như “Trong Kinh Lăng Già, … bảo rằng” cho phép tên nguồn cách động từ dẫn bởi phần nêu người nói và người nghe. Những động từ như đọc, tụng, chép, mượn và tin được dùng để nhận diện dẫn chiếu tên tác phẩm trong lời kể. Cụm hồi chỉ như “trong kinh ấy” được gắn với nguồn đã nhận diện gần nhất trong tối đa hai bản ghi trước, trong cùng trang và cùng mục. Hệ thống dừng tìm nguồn cho cụm hồi chỉ khi gặp danh sách nhiều nguồn được nêu cùng nhau. Với dẫn chiếu trong lời kể, cửa sổ chấm giữ cả phần câu chứa hành động và tên nguồn. [Mã nhận dạng nguồn](../scripts/long_thu_sources.py)
+
+Các phương án dùng cùng 14 câu, đáp án, cơ chế xếp hạng và checkpoint. Đây là lượt chấm lại sau khi dùng các lỗi của 14 câu để mở rộng bộ nhận dạng.
+
+| Chỉ số trên cùng 14 câu | Bộ nhận dạng ban đầu | Bản mở rộng |
+| --- | ---: | ---: |
+| Bản ghi có nguồn trong chỉ mục | 50 | 67 |
+| Nhận đúng nguồn của đoạn chủ đề | 4/14 | 14/14 |
+| Nhận đúng nguồn của đoạn đáp án | 4/14 | 14/14 |
+| Có đủ hai cạnh nguồn đã nhận đúng | 0/14 | 14/14 |
+| Đúng trang và đường dẫn với TF–IDF có ngữ cảnh | 0/14 | 14/14 |
+| Đúng trang và đường dẫn với Qwen | 0/14 | 14/14 |
+| Số câu Qwen từ chối trả lời | 13 | 0 |
+
+Bản mở rộng nhận đúng 6/6 đoạn trích lời và 8/8 đoạn dẫn chiếu. Đường dẫn cho câu về “trong kinh ấy” lưu thêm mã đoạn gọi tên Di Đà Sớ Sao. TF–IDF có ngữ cảnh đạt cùng điểm với Qwen sau khi có đủ cạnh nguồn trên bộ 14 câu này.
+
+Chạy thêm bản mở rộng trên bộ 16 câu cũ giữ điểm đúng cả trang và đường dẫn ở 16/16. Số câu chứa đoạn đích trong top-5 trước khi gán cặp giảm từ 16/16 xuống 15/16. Bước gán cặp và kiểm tra lời trích vẫn tìm đúng đoạn ở cả 16 câu.
+
+### Kiểm tra độc lập lần hai
+
+Tập mới gồm 12 câu hỏi số trang theo sáu cặp, từ sáu nguồn trên tám trang. Các đoạn kiểm tra bao gồm lời dẫn gọi tên tác phẩm và nội dung mà tên nguồn nằm ở đầu hoặc cuối câu chuyện. Có tám câu mà đoạn chủ đề và đáp án nằm cùng trang, nên chỉ số chính yêu cầu khớp cả số trang lẫn bản ghi trong đường dẫn. Bảng kiểm tra riêng phần nhận dạng dùng 15 bản ghi trên 14 trang khác. Trong đó tám bản ghi có một nguồn xác định, còn bảy bản ghi gồm tên trong danh mục, nhiều nguồn cùng được nêu, nguồn chung hoặc từ dễ nhầm với tên kinh. [Câu hỏi và bằng chứng](../data/long-thu-independent-qa.tsv) · [Chú giải kiểm tra nguồn](../data/long-thu-independent-sources.tsv)
+
+Hai phần dùng trang, bản ghi và vế dẫn tách khỏi cả ba bộ trước. Các đoạn và tên nguồn được đối chiếu trực tiếp trên PDF. Chú giải và mã chạy được khóa trước khi tính điểm, với cùng chỉ mục, bộ nhận dạng mở rộng, bộ xếp hạng và checkpoint Qwen. Cả hai phần đều dùng cùng ấn bản Long Thư. [Mã chạy](../scripts/long_thu_independent.py) · [Hash dữ liệu và mã chạy](../data/long-thu-independent-lock.json)
+
+| Chỉ số trên tập độc lập | Kết quả |
+| --- | ---: |
+| Đúng trang và đường dẫn khi tự tìm đoạn với Qwen | 0/12 |
+| Số câu từ chối trả lời | 12/12 |
+| Nhận đúng nguồn ở đoạn chủ đề | 3/12 |
+| Nhận đúng nguồn ở đoạn đáp án | 3/12 |
+| Nhận đúng nguồn ở cả hai đoạn | 0/12 |
+| Duyệt đúng khi có mã ứng viên và cạnh đã kiểm chứng | 12/12 |
+| Nhận đúng tên nguồn và trang trong kiểm tra nhận dạng | 3/8 |
+| Để trống đúng trường nguồn ở trường hợp thiếu một tên nguồn xác định | 7/7 |
+
+Ba nguồn được nhận ra trong kiểm tra nhận dạng là Tịnh Danh, Hoa Nghiêm và Bát Nhã. Các trường hợp bị bỏ sót gồm tên sách xuất hiện trong cụm “Tịnh độ truyện”, các chú thích xuất xứ ở cuối chuyện như Bửu Châu tập và truyện Vãng sanh, cách viết “kinh thơ” và tên chú Quán Thế Âm. Bộ nhận dạng cũ và bản mở rộng có cùng độ phủ cạnh trên câu hỏi và cùng điểm kiểm tra tên nguồn. Với mã ứng viên đã biết, Qwen chọn đúng phương án và trang ở 5/12 câu khi thấy đoạn chủ đề và 6/12 khi ẩn đoạn chủ đề. Khi cấp đủ cạnh đã kiểm chứng, bộ duyệt trả đủ 12 đường dẫn.
+
+Kết quả 14/14 ở lượt trước đo lại những dạng dẫn đã được dùng để sửa pipeline. Trên các đoạn mới, việc thiếu cạnh nguồn tiếp tục ngăn hệ thống tìm đường dẫn. Phép thử độc lập có sáu cặp, nhấn vào dẫn nguồn theo ngữ cảnh và ghi nguồn ở cuối đoạn, nên số liệu giới hạn ở các dạng được chọn.
+
+### Nhận dạng nguồn ghi cuối đoạn
+
+Bản mới nhận các cụm ghi nguồn ở cuối lời kể như “Sự tích này rút trong bộ …” và chú thích trong ngoặc như “(rút trong Bửu Vương Luận)”. Hệ thống đi ngược tối đa 12 bản ghi trong cùng mục đã phân đoạn, ở trang chứa chú thích hoặc trang ngay trước. Nó dừng khi gặp cạnh nguồn đã nhận diện, cụm liệt kê nhiều nguồn hoặc đầu một lời kể. Bằng chứng giữ cả trang của đoạn và trang ghi tên nguồn. Vì vậy, tên Bửu Vương Luận ở trang 61 được nối về đoạn mở đầu ở trang 60. Dòng chỉ ghi nguồn vẫn là bằng chứng cho cạnh. Với đoạn đã nối nguồn, hệ thống chấm riêng nội dung đoạn và giữ kết quả xếp hạng này ở bước kiểm tra cuối.
+
+Tập 12 câu, 15 bản ghi kiểm tra tên nguồn, đáp án và checkpoint Qwen giữ nguyên. Lượt này chấm lại các ví dụ đã dùng để bổ sung quy tắc cho nguồn ghi cuối đoạn. [Mã nhận dạng](../scripts/long_thu_sources.py)
+
+| Chỉ số trên cùng tập độc lập | Trước | Sau |
+| --- | ---: | ---: |
+| Bản ghi gắn được nguồn trong chỉ mục | 67 | 83 |
+| Nhận đúng nguồn ghi cuối đoạn trong phần kiểm tra tên nguồn | 0/2 | 2/2 |
+| Nhận đúng tên nguồn và trang trên toàn bộ phần kiểm tra tên nguồn | 3/8 | 5/8 |
+| Để trống đúng khi thiếu một nguồn xác định | 7/7 | 7/7 |
+| Có đủ hai cạnh nguồn cho câu hỏi | 0/12 | 2/12 |
+| Đúng cả trang và đường dẫn với Qwen | 0/12 | 2/12 |
+| Số câu từ chối | 12/12 | 10/12 |
+
+Hai câu được giải mới là `long-thu-independent-01-A` và `long-thu-independent-05-B`. Cả hai dùng chú thích Bửu Vương Luận trang 61, với đáp án lần lượt ở trang 60 và 61. Phương án TF–IDF có ngữ cảnh đạt 2/12 trên cùng chỉ mục. Mười câu còn lại vẫn thiếu cạnh nguồn, trong đó có các trường hợp tên nguồn chỉ nằm ở đầu lời trích hoặc được nhắc dưới dạng tên chú. Phần nhận dạng vẫn bỏ sót Tịnh độ truyện, Kinh Thơ và Chú Quán Thế Âm.
+
+### Gán nguồn cho cả đoạn trích
+
+Cấu hình `scoped` tìm vị trí lời dẫn trong từng đoạn của lớp chữ PDF. Các bản ghi căn chỉnh nối tiếp nhận cùng nguồn khi khớp duy nhất trong cùng đoạn in và cùng mục. Phạm vi dừng ở lời dẫn mới, dấu đóng của lời trích được đánh dấu, lời bình có dấu hiệu chuyển giọng hoặc ranh giới đoạn. Mỗi cạnh kế thừa giữ mã bản ghi chứa lời dẫn. Ví dụ, câu về Thằng Đinh ở trang 36 giữ cạnh về Xuân Thu từ lời dẫn ở đầu đoạn. Bộ nhận dạng cũng xử lý mẫu “trong bộ …”, tên chú sau động từ tụng và các biến thể như “kinh thơ”. [Mã nhận dạng](../scripts/long_thu_sources.py)
+
+Tập câu hỏi, đáp án và phần kiểm tra tên nguồn giữ nguyên. Vì cách dẫn trên tập này đã được dùng để phân tích lỗi, lượt chấm đo mức khắc phục trên các ví dụ đã biết.
+
+| Chỉ số trên cùng tập 12 câu | Nguồn cuối đoạn | Có phạm vi đoạn |
+| --- | ---: | ---: |
+| Bản ghi được gắn nguồn trong chỉ mục | 83 | 174 |
+| Nhận đúng tên nguồn và trang trong kiểm tra nhận dạng | 5/8 | 8/8 |
+| Để trống đúng khi thiếu một nguồn xác định | 7/7 | 7/7 |
+| Có đủ hai cạnh nguồn cho câu hỏi | 2/12 | 12/12 |
+| Đúng trang và đường dẫn với mã ứng viên đã biết và cạnh tự trích | 2/12 | 12/12 |
+| Đúng trang và đường dẫn khi tự tìm đoạn bằng TF–IDF có ngữ cảnh | 2/12 | 10/12 |
+| Đúng trang và đường dẫn khi tự tìm đoạn với Qwen | 2/12 | 11/12 |
+| Số câu từ chối với Qwen | 10/12 | 0/12 |
+
+Với cùng checkpoint Qwen, đoạn đích đúng nằm trong năm ứng viên đầu ở cả 12 câu. Câu `long-thu-independent-01-A` vẫn trả sai trang vì một đoạn khác thuộc Bửu Vương Luận ở trang 61 được xếp trên đoạn mở đầu ở trang 60. Trên bộ 16 câu trước đó, cả hai cấu hình đều đủ cạnh nguồn cho 16/16 câu. Khi tự tìm đoạn bằng TF–IDF có ngữ cảnh, bản mở rộng có phạm vi đoạn đạt 9/16 so với 11/16 của bản chỉ thêm nguồn cuối đoạn. Trên bộ 14 câu, hai cấu hình đều đạt 14/14 với TF–IDF có ngữ cảnh.
+
+### Kiểm tra đoạn mở đầu của lời kể
+
+Ở trang 60, đoạn mở đầu kể cách hai người già dùng hạt lúa để đếm số lần niệm. Đoạn trang 61 nhắc lại hai người trong lời bình và cùng thuộc Bửu Vương Luận. Khi gợi ý hỏi về phần mở đầu, bước kiểm tra mới xét đoạn có dấu hiệu mở lời kể trong phạm vi cùng chú thích nguồn. Hệ thống đổi ứng viên nếu đoạn mở đầu có điểm TF–IDF ít nhất bằng ứng viên đang chọn và Qwen đánh giá nội dung phù hợp. [Mã xếp hạng](../scripts/long_thu_transfer.py)
+
+Lượt chấm lại với cùng checkpoint Qwen đạt **12/12** đúng cả trang PDF và đường dẫn, tăng từ 11/12. Chỉ dự đoán `long-thu-independent-01-A` đổi từ trang 61 sang trang 60. Câu về đếm thóc vẫn khớp bản ghi và trang 61. Điểm kiểm tra nhận dạng giữ ở 8/8 nguồn có tên và 7/7 trường hợp cần để trống. Kết quả đo mức sửa lỗi trên bộ câu đã phân tích.
+
+### Kiểm tra tổng quát hóa sau khi khóa pipeline
+
+Bộ mới có 16 câu theo tám cặp trên 10 trang PDF. Mọi trang và bản ghi dùng cho lời trích, đoạn chủ đề và dấu hiệu ghi nguồn đều tách khỏi các bộ Long Thư trước. Tám nhóm nguồn gồm bảy nguồn chưa xuất hiện trong chú giải, và Đại A Di Đà dùng lời dẫn ở trang chưa đánh giá. Mẫu bao gồm lời trích trực tiếp, phần nối tiếp, lời giải nghĩa, tên văn bản trong lời kể, hồi chỉ và dẫn chéo giữa các quyển. Các trang được đối chiếu trực tiếp với PDF. Câu hỏi, mã chạy và checkpoint được khóa trước khi chấm. [Câu hỏi và bằng chứng](../data/long-thu-generalization.tsv) · [Mã chạy](../scripts/long_thu_generalization.py) · [Manifest](../data/long-thu-generalization-lock.json)
+
+Mỗi cặp giữ nguyên hai gợi ý và đổi đoạn chủ đề. Cấu hình chính yêu cầu khớp phương án, số trang PDF và cả ba cạnh bằng chứng. Có 12 câu mà chủ đề và đáp án ở cùng trang và bốn câu nối qua trang khác. Khi được cung cấp trước trang của hai ứng viên, đối chứng chọn đoạn cùng trang với chủ đề trả đúng 12/16 câu và từ chối bốn câu khác trang. Điểm chính còn yêu cầu tìm đúng bản ghi và nguồn của đoạn đáp án. Đây là mẫu có chủ đích trong cùng ấn bản Long Thư.
+
+| Cấu hình hoặc nhóm câu | Đúng cả trang và đường dẫn | Từ chối |
+| --- | ---: | ---: |
+| Tự tìm đoạn với Qwen, toàn bộ mẫu | 5/16 | 10/16 |
+| Qwen trên nguồn chưa từng chú giải | 4/14 | 10/14 |
+| Qwen trên nguồn đã chú giải, đoạn mới | 1/2 | 0/2 |
+| Qwen khi chủ đề và đáp án khác trang | 0/4 | 4/4 |
+| Gán cặp bằng TF–IDF có ngữ cảnh | 5/16 | 10/16 |
+| Gán cặp bằng TF–IDF trên bản ghi | 6/16 | 10/16 |
+| Có mã ứng viên và cạnh tự trích | 6/16 | 10/16 |
+| Có mã ứng viên và cạnh đã đối chiếu PDF | 16/16 | 0/16 |
+
+Đồ thị tự trích có đủ hai cạnh nguồn ở 6/16 câu. Hệ thống nhận cả hai đoạn thuộc Đại A Di Đà, Nho Thiên Nhĩ Nhã và Báo Ân. Nó nhận được câu trích Liệt Tử nhưng bỏ sót phần giải nghĩa. Cả hai đoạn của mỗi nguồn Khuyến Hiếu, Thiên Thơ, truyện bà Kinh Vương phu nhân và Chú chân ngôn Tịnh độ đều thiếu cạnh. Khi cung cấp mã ứng viên và cạnh đã đối chiếu PDF, bộ duyệt khớp cả 16 đường dẫn.
+
+Qwen chọn đúng phương án và trang ở 6/16 câu. Trong đó câu `long-thu-generalization-03-B` trả đúng trang 40 nhưng trỏ tới dòng giới thiệu Kinh Đại A Di Đà, trong khi bằng chứng đích là bản ghi A Nan đặt câu hỏi. Điểm 5/16 trên mẫu mới cho thấy khả năng tổng quát hóa còn thấp, nhất là ở bước dựng cạnh nguồn. Điểm 12/12 trên mẫu trước đo các lỗi đã sửa trên bộ câu đó.
+
+### Gán nguồn qua nhiều trang
+
+Cấu hình `cross-page` dò cụm dẫn truyện trong các tiêu đề mục của lớp chữ PDF. Hệ thống cần một tiêu đề khớp duy nhất và dùng số quyển để phân giải khi lời dẫn có ghi. Đầu mục và đoạn dẫn được gắn vào cùng một nút nguồn. Cách này nối lời dẫn trang 98 với đầu truyện bà Kinh Vương phu nhân ở trang 85. Nó cũng tìm được liên kết từ trang 56 tới truyện ông Phòng Chữ ở trang 80 ngoài bộ 16 câu.
+
+Với lời trì tụng, hệ thống nhận cụm nêu tên chân ngôn, rồi truy cụm hồi chỉ như “lời chân ngôn này” về bản ghi đã nêu tên. Phạm vi giới hạn trong cùng quyển, ở trang nêu tên hoặc trang kế tiếp, và dừng khi có tên chú khác. Áp dụng vào bộ 16 câu, nguồn Chú chân ngôn Tịnh độ ở trang 112 được nối với lời nhắc lại ở trang 113. Bằng chứng lưu trang của đoạn và trang của bản ghi dùng để giải tham chiếu. Bộ câu hỏi và các nhãn được giữ nguyên cho lần chấm sau sửa. [Mã gán nguồn](../scripts/long_thu_sources.py)
+
+| Chỉ số trên cùng bộ 16 câu | Trước | Sau |
+| --- | ---: | ---: |
+| Có đủ hai cạnh nguồn | 6/16 | 10/16 |
+| Qwen khớp cả trang và đường dẫn | 5/16 | 9/16 |
+| Qwen khớp cả trang và đường dẫn ở câu khác trang | 0/4 | 4/4 |
+| Qwen khớp cả trang và đường dẫn ở câu nguồn chưa từng chú giải | 4/14 | 8/14 |
+| Số câu từ chối | 10/16 | 6/16 |
+
+Với cùng checkpoint, cả bốn câu khác trang chuyển từ từ chối sang trả đúng cả trang và đường dẫn. Kết quả 12 câu cùng trang giữ ở 5/12. Sáu câu còn từ chối vẫn thiếu cạnh nguồn. Câu về A Nan vẫn trả đúng trang 40 nhưng chọn dòng dẫn thay vì bản ghi chứa câu hỏi. Lượt này đo mức sửa lỗi trên dữ liệu đã phân tích.
+
+## MetaQA-3H Vanilla
+
+Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
+
+| Cấu hình | Hits@1 | F1 tập đáp án | Khớp toàn bộ tập đáp án |
+| --- | ---: | ---: | ---: |
+| Duyệt đầy đủ theo chuỗi từ vựng đầu tiên | 100,00% | 100,00% | 100,00% |
+| Beam từ vựng | 90,33% | 49,40% | 24,13% |
+| Beam từ vựng có lookahead | 99,68% | 59,85% | 31,94% |
+| Beam Qwen | 83,26% | 45,63% | 22,38% |
+| Beam Qwen có lookahead | 92,51% | 55,71% | 29,84% |
+
+Beam giữ tối đa hai đỉnh trung gian và thử tối đa năm chuỗi quan hệ. Duyệt đầy đủ đạt trần vì toàn bộ 150 mẫu câu test đã xuất hiện trong train sau khi che tên phim. Mốc này đo thực thi trên đồ thị đầy đủ với chủ đề được cung cấp. Trong thiết lập beam, mức tăng Hits@1 lớn hơn mức tăng F1 vì hệ thống vẫn bỏ sót nhiều đáp án. Trên 424 câu PathQuestion test, lookahead không đổi điểm beam từ vựng ở 82,08% Hits@1. [Kết quả PathQuestion](final-results.md)
+
+## Chạy lại
+
+Hai phép thử dùng Qwen3-Reranker-0.6B, revision `e61197ed45024b0ed8a2d74b80b4d909f1255473`. Chỉ định `--checkpoint` nếu dùng snapshot đã tải. Script MetaQA kiểm tra hash bốn tệp dữ liệu trước khi chạy.
+
+```sh
+uv run --locked --extra models python scripts/long_thu_transfer.py ../group1/out/corpus.jsonl \
+  --attribution legacy --llm --output runs/long-thu-retrieval-verified-dev
+uv run --locked --extra models python scripts/long_thu_transfer.py ../group1/out/corpus.jsonl \
+  --split test --attribution legacy --llm
+uv run --locked --extra models python scripts/long_thu_transfer.py ../group1/out/corpus.jsonl \
+  --split test --attribution structured --llm --output runs/long-thu-test-passages
+uv run --locked --extra models python scripts/long_thu_holdout.py ../group1/out/corpus.jsonl \
+  --attribution structured --llm
+uv run --locked --extra models python scripts/long_thu_holdout.py ../group1/out/corpus.jsonl --llm
+uv run --locked --extra models python scripts/long_thu_transfer.py ../group1/out/corpus.jsonl \
+  --split test --attribution extended --llm
+uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
+  --attribution extended --llm
+uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
+  --attribution trailing --llm
+uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
+  --attribution scoped --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --attribution scoped --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --attribution cross-page --llm
+uv run --locked --extra models python scripts/metaqa_experiment.py --llm
+```
+
+Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu mới lưu lượt đầu ở `runs/long-thu-generalization/` và lượt chấm lại ở `runs/long-thu-generalization-cross-page/`. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
+
+## Biên dịch báo cáo theo mẫu giữa kỳ
+
+Báo cáo dùng XeLaTeX, giữ style, trang bìa, logo, phông chữ, lề và cấu trúc sáu mục của bản giữa kỳ. Trường đóng góp và nhiệm vụ từng người chờ thông tin của nhóm. Nếu máy đang dùng format XeLaTeX cục bộ từ repo giữa kỳ, lệnh dưới đây tái sử dụng format đó.
+
+```sh
+ml42_report_dir=$(mktemp -d)
+cp -r report/hcmus/. "$ml42_report_dir/"
+if test -d ../group1/build/latex/formats; then
+  export TEXFORMATS="$(realpath ../group1/build/latex/formats)//:"
+fi
+latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error "$ml42_report_dir/report.tex" &&
+  mkdir -p runs/report-hcmus &&
+  cp "$ml42_report_dir/report.pdf" runs/report-hcmus/report.pdf
+```

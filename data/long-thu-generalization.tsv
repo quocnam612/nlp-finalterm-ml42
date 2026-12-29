@@ -1,0 +1,17 @@
+pair	page	record	work	printed_citation	checked_excerpt	excerpt_record	cue	form	attribution_record	attribution_marker
+01	28	g1-long-thu-067128d451e9	Nho Thiên Nhĩ Nhã	sách Nho Thiên Nhĩ Nhã	Ngươi chớ nói phải trước mặt		lời răn đừng tỏ ra tán thành khi đang đối mặt với người kia	quote		
+01	110	g1-long-thu-2e5043be557e	Báo Ân	Kinh Báo Ân	Xưa có người giận bà mẹ đem cơm đến trễ		chuyện một người nổi giận vì mẹ mang bữa ăn tới muộn	quote		
+02	28	g1-long-thu-4375ee078171	Nho Thiên Nhĩ Nhã	lui sau có lời dị luận	lui sau có lời dị luận		vế nói về việc đổi giọng khi đã quay lưng đi	continuation	g1-long-thu-067128d451e9	sách Nho Thiên Nhĩ Nhã
+02	146	g1-long-thu-96a69a84c9e7	Liệt Tử	Dụng hình là	Ứng thân với muôn vật		lời giải nghĩa việc dùng thân mình để ứng xử với mọi vật	gloss	g1-long-thu-bb51e9d86dea	Sách Liệt Tử
+03	40	g1-long-thu-5ae0fbf93a35	Đại A Di Đà	Thị giả là ông A Nan	Thị giả là ông A Nan thấy lấy làm lạ hỏi		chuyện người thị giả thấy dáng vẻ khác ngày thường nên cất lời hỏi	continuation	g1-long-thu-573c06d07dba	Kinh Đại A Di Đà
+03	135	g1-long-thu-4626949b053d	Thiên Thơ	quyển Thiên Thơ	bỗng có một quyển Thiên Thơ (sách trời) rơi xuống		chuyện một cuốn sách bỗng rơi xuống trước nhà viên quan	reference		
+04	40	g1-long-thu-24af7abbba98	Đại A Di Đà	Phật bảo hay thay lời ông hỏi	công đức nhiều hơn đem cả của bảy báu cúng dường tất cả thế giới		lời khen giá trị của một câu hỏi vượt cả việc đem châu báu cúng dường khắp nơi	continuation	g1-long-thu-573c06d07dba	Kinh Đại A Di Đà
+04	146	g1-long-thu-bb51e9d86dea	Liệt Tử	Sách Liệt Tử	Đức Khổng Tử phế tâm dụng hình		lời dẫn dùng hai vế về tâm và thân để nói về đức Khổng Tử	quote		
+05	96	g1-long-thu-66336d2510eb	Khuyến Hiếu	100 bài trước	100 bài trước, nói về sự hiếu dưỡng cha mẹ, món ngon ngọt		phần đầu của bộ văn nói về phụng dưỡng cha mẹ bằng món ăn ngon	reference	g1-long-thu-c3c0112dbb74	bài văn Khuyến Hiếu
+05	112	g1-long-thu-00fd295bc7f4	Chú chân ngôn Tịnh độ	chú chân ngôn Tịnh độ	chú này chỉ có 59 chữ, rất dễ tụng trì		lời giới thiệu một bài trì tụng ngắn, dễ học vì chỉ có năm mươi chín chữ	reference		
+06	96	g1-long-thu-9d6bb278b2f5	Khuyến Hiếu	20 bài sau	20 bài sau là nói về cái hiếu khuyên cha mẹ tu Pháp Môn Tịnh Độ		nhóm bài cuối xem việc khuyên cha mẹ tu tập là một cách báo hiếu	reference	g1-long-thu-c3c0112dbb74	bài văn Khuyến Hiếu
+06	98	g1-long-thu-966e07643fa8	truyện bà Kinh Vương phu nhân	truyện bà Kinh Vương phu nhân	Tích này ở quyển thứ 5	g1-long-thu-63209e0b3704	lời chỉ người đọc về một tích đã kể trong quyển thứ năm	cross_reference		
+07	110	g1-long-thu-743b9481915e	Báo Ân	bụng con lừa	sau mắc quả báo đầu thai trong bụng con lừa		lời trách mẹ khiến người nói chịu quả báo thành con vật mà mình từng nhắc tới	continuation	g1-long-thu-2e5043be557e	Kinh Báo Ân
+07	135	g1-long-thu-4edef1fdc4bb	Thiên Thơ	Trong Thiên thơ nói	lãnh mười lượng vàng hối lộ, nên trời bớt lộc ông 5 năm		lời giải về một viên quan nhận vàng đút lót nên bị giảm lộc năm năm	quote		
+08	85	g1-long-thu-38779cb4446d	truyện bà Kinh Vương phu nhân	bà Kinh Vương Phu Nhân	tinh tu niệm Phật	g1-long-thu-7eac21c7ef9b	mở đầu tích về một phu nhân thời Nguyên Hựu tu tập cùng ba người hầu	narrative	g1-long-thu-966e07643fa8	truyện bà Kinh Vương phu nhân
+08	113	g1-long-thu-a01cefcab5fb	Chú chân ngôn Tịnh độ	lời chân ngôn này	trước tụng lời chân ngôn này ba mươi muôn biến		lời khuyên người con gái trì tụng tới ba trăm nghìn lượt để tạo duyên lành	anaphoric	g1-long-thu-00fd295bc7f4	chú chân ngôn Tịnh độ

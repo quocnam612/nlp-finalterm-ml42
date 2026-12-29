@@ -1,0 +1,24 @@
+{
+  "inputs": {
+    "corpus_sha256": "806dba8c63b843bb7ebc04d46518fe79e58f4a3f5a394a633832cddd50f5fe9f",
+    "pdf_sha256": "f5b2c44ba8a269fe175edf855857330b9b3d78932b204ae6ee7a02d079a05005",
+    "model_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+    "files": {
+      "data/long-thu-transfer.tsv": "f070174e3a82d25dbee39aa8bd97dc1e8084cf6d4d580ef0da587d77e048c812",
+      "data/long-thu-test.tsv": "fbcb53106885d6abf70d160befdae2d1809d14328a4273798a2c8bedd55608f6",
+      "scripts/long_thu_transfer.py": "105948cae10805b950bb6aee7456e8938e010505e7ba0a78a3b17bcf8a49a5f9",
+      "uv.lock": "ef3507558373a57239c675928033f7c732c3534b55dd23e56536c67ad0afe977",
+      "scripts/cv18_qa.py": "4f7b90ad649330496e412421cb95c6ec1ab26b5aa9fc55497283eb8a69380783",
+      "scripts/cv18_shortcuts.py": "f83931f3cfabe8689541205ddb846a45c5442964c64abdeca9a35362120bfa49",
+      "scripts/cv18_experiment.py": "62edc60493b5de79e32bb95261ab433da20411af68d76b1835dbb86e02bfcfe9",
+      "scripts/pq_experiment.py": "0ec7ea258ece7e49f2f9a1f7d47d6fccd3106a5bb2f4c7caeca1d99eea97f375"
+    }
+  },
+  "checkpoint_files": {
+    "config.json": "d479c427a9ca5295218063d4f9aca4f297ab4ac27487cca7af42c84643d51ef0",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "tokenizer_config.json": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0",
+    "chat_template.jinja": "6f682162495ec5b39fd9005c01b6aa2a74669379fe967039f1e2cbbe8752369d",
+    "model.safetensors": "27cd75a405b9c1b46b59abfd88aaa209e6fed2a1972cde9b70e7659537c5e65b"
+  }
+}

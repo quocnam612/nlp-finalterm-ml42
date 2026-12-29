@@ -1,0 +1,13 @@
+pair	page	record	work	printed_citation	checked_excerpt	excerpt_record	cue	form	attribution_record	attribution_marker
+01	36	g1-long-thu-0962ab5b1683	Xuân Thu	sách Xuân Thu	Ông Lăng Võ Tử có đức để lại cho con ông là Ngươi Ảm		chuyện phúc đức của người cha để lại cho con trai	quote		
+01	60	g1-long-thu-b9cca7450c0b	Bửu Vương Luận	Nhắc lại thời kỳ Đức Phật Thích Ca còn tại thế	có ông già, bà già, lụm cụm		chuyện mở đầu về đôi người già học cách ghi số lần xưng danh	context	g1-long-thu-67c72747d330	Bửu Vương Luận
+02	36	g1-long-thu-219bff379cdb	Xuân Thu	còn con Ngươi Ảm	con Ngươi Ảm là Thằng Đinh hết sức làm lành mà rốt cuộc bị cái ác của Ảm lây lụy		chuyện đời con sống lương thiện mà phải gánh hậu quả việc ác của cha	context	g1-long-thu-0962ab5b1683	sách Xuân Thu
+02	88	g1-long-thu-6d64f9e0a79c	Chú Đại Bi	chú Đại bi	tay cầm cành dương tụng chú Đại bi		chuyện cầm nhành cây trong lúc tụng chú rồi thấy ánh sáng chiếu vào các bình nước	reference		
+03	47	g1-long-thu-fa8c9bda1a09	Đại Bửu Tích	Kinh Đại Bửu Tích	Hoặc chúng sanh ở thế giới phương khác, nghe danh hiệu Đức Vô Lượng Thọ A Di Đà Như Lai		lời dẫn mở đầu bằng chuyện chúng sinh ở thế giới khác được nghe danh hiệu Phật	quote		
+03	119	g1-long-thu-cae84aced080	Quan Âm cảm ứng	Quan Âm cảm ứng	Diêm Vương chiếu bộ nghiệm tra, do bắt lầm lại tha về	g1-long-thu-ef844021afe5	chuyện một người lính được trả về sau khi sổ sách cho thấy mình bị bắt nhầm	quote		
+04	47	g1-long-thu-e800af76d449	Đại Bửu Tích	một niệm thanh tịnh tín tâm	tùy nguyện vãng sanh được bậc bất thoái chuyển		lời nói đem căn lành hồi hướng để được sinh về theo nguyện và đạt bậc không lui sụt	context	g1-long-thu-fa8c9bda1a09	Kinh Đại Bửu Tích
+04	125	g1-long-thu-14f2d50c98ec	Luận Ngữ	sách Luận Ngữ	Bất diệc duyệt hồ		lời dẫn hỏi rằng việc học được như vậy há chẳng đáng vui	quote		
+05	61	g1-long-thu-78722c2cacf1	Bửu Vương Luận	Trút lúa ra đếm	Trút lúa ra đếm tới một hộc, một ngàn tám trăm hột		chuyện trút thóc ra đếm sau khi thực hành lời dạy xưng danh	context	g1-long-thu-67c72747d330	Bửu Vương Luận
+05	125	g1-long-thu-0f6c0ac2679a	Luận Ngữ	trong bộ Luận Ngữ	Học nhi thời tập chi	g1-long-thu-aa421cacbe91	lời bàn lấy một câu về học và tập luyện làm ý bao quát phần đầu bộ sách	reference		
+06	71	g1-long-thu-997782f75c5d	Chú Đại Bi	chú Đại Bi Đà la ni	vái tụng chú Đại Bi Đà la ni mười vạn biến		chuyện phát nguyện về Tây phương bằng cách trì tụng một trăm nghìn lượt	reference		
+06	119	g1-long-thu-b787b4e8386c	Quan Âm cảm ứng	Vua Diêm Vương bảo rằng	Ngươi trở về nhân gian gắng sức làm lành		lời dặn người được về dương thế phải gắng làm điều thiện khi gặp cảnh sát sinh	context	g1-long-thu-cae84aced080	Quan Âm cảm ứng
