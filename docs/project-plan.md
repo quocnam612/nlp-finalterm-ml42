@@ -41,7 +41,7 @@ This example illustrates the output and provenance schema. The single source pas
 
 ### Annotation and split
 
-1. Build a 30-question development pilot with independently sourced two- and three-hop chains. Expand to roughly 120–150 reviewed questions if the source graph supports the depth, reserving about 50–60 for held-out evaluation. These are planning targets. Count the questions and edge types the sources actually support.
+1. The 30-question development pilot has three-edge chains across 16 quotation families. Expand to roughly 120–150 reviewed questions if the source graph supports the depth, reserving about 50–60 for held-out evaluation. [Development evidence review](cv18-evidence-review.md)
 2. Store `qid`, question, topic ID, accepted answer IDs and aliases, valid reasoning paths, source locators, hop count, and annotation decisions. Ask annotators to paraphrase independently from canonical relation names.
 3. Split by source section or quotation family, including repeated Han lines, paraphrases, alternate editions, and overlapping path instances. Keep the KG available at inference and hide held-out QA labels and annotated plans. Check for single-edge shortcuts and validate at least one full gold path per question before freezing the test set.
 4. Double-review a stratified subset for answer, relation order, and citations. Record agreement and adjudication. Flag unseen relations, aliases, OCR noise, and missing links separately when the sample is large enough.
