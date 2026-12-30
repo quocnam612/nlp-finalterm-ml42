@@ -299,6 +299,19 @@ Mẫu gồm 10 cặp cân bằng A/B, lấy từ 14 trang PDF còn lại và 10 
 
 Bộ trích nguồn, bộ xếp hạng và bước kiểm tra bằng chứng giữ theo commit `e7566bd`. Toàn bộ corpus của ấn bản vẫn được lập chỉ mục để thực thi. Tên nguồn và mã đoạn trong chú giải dùng để chấm điểm và chạy đối chứng biết sẵn ứng viên. “Nguồn” trên tập này bao gồm mục có tiêu đề, bài kệ và truyện được thuật trong sách. Khung câu hỏi kế thừa vẫn dùng từ “kinh”. Mẫu được chọn có chủ đích để kiểm tra các kiểu nguồn này. [Câu hỏi và bằng chứng](../data/long-thu-unseen.tsv) · [Manifest](../data/long-thu-unseen-lock.json)
 
+| Lượt đầu trên tập độc lập | Khớp đáp án, trang và đường dẫn | Từ chối |
+| --- | ---: | ---: |
+| Qwen tự tìm ứng viên và duyệt đồ thị | **0/20** | 18 |
+| TF–IDF có ngữ cảnh tự tìm ứng viên và duyệt đồ thị | 0/20 | 18 |
+| Cấp mã ứng viên, dùng cạnh tự trích | 2/20 | 18 |
+| Cấp mã ứng viên và cạnh đã đối chiếu PDF | 20/20 | 0 |
+
+Qwen từ chối cả 10 câu cần nối qua trang. TF–IDF chưa lọc nguồn đưa đúng bản ghi vào top-5 ở 9/20 câu. Khi có mã ứng viên, Qwen chọn đúng phương án và trang ở 10/20 câu cả khi có và khi ẩn đoạn chủ đề. Đối chứng chỉ dựa vào vị trí trang của hai ứng viên đã liên kết chọn đúng 10 câu, chọn sai 2 và từ chối 8.
+
+Hai câu đủ cạnh nguồn đều thuộc bài kệ của Duy Ngạn. Pipeline bỏ sót mục Khuyến y giả nối trang 91–92, bài kệ có lời dẫn “có làm bài kệ nói” ở trang 97, và truyện Trần Khí ghi người thuật ở trang 120. Với hai câu nguồn đã nhận đúng, Qwen chọn cùng một đoạn ở trang 80, trong khi chú giải đã khóa trỏ đến nguyên văn ở trang 79. Đoạn dự đoán ở trang 80 là bản dịch khớp gợi ý xin được bàn tay từ bi dìu về phía Tây của câu `long-thu-unseen-04-A`. Đoạn này không khớp gợi ý về câu mở đầu nhắc Quan Âm ở `long-thu-unseen-03-B`. Chấm bổ sung bằng cách chấp nhận bản dịch cho câu 04-A cho kết quả 1/20. Điểm khớp nhãn gốc vẫn là 0/20.
+
+Kết quả trên mẫu này cho thấy mức khớp 14/14 sau sửa trên bộ trước chưa chuyển sang các dạng nguồn mới. Thiếu cạnh nguồn chặn phần lớn câu hỏi trước khi xếp hạng. Thứ hạng bằng chứng và việc có nhiều đoạn tương đương vẫn ảnh hưởng đến các câu có đủ cạnh.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -345,12 +358,16 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset fresh --attribution local-references --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset fresh --attribution document-structure --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset unseen --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 ```
 
 Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu lưu lượt đầu ở `runs/long-thu-generalization/` và các lượt chấm lại ở `runs/long-thu-generalization-cross-page/`, `runs/long-thu-generalization-local-references/` và `runs/long-thu-generalization-local-references-evidence/`. Lượt cuối ghi cả kết quả trước và sau bước chọn bản ghi chứa bằng chứng. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
 
 Bộ 14 câu lưu lượt đầu tại `runs/long-thu-fresh/` và lượt bổ sung cấu trúc tại `runs/long-thu-fresh-document-structure/`. Lượt kiểm tra đoạn in lưu tại `runs/long-thu-fresh-document-structure-reference-verified/` và ghi cả kết quả trước và sau bước kiểm tra. Lượt TF–IDF dùng thư mục `runs/long-thu-fresh-document-structure-cpu/`.
+
+Bộ 20 câu lưu lượt Qwen tại `runs/long-thu-unseen-document-structure-reference-verified/` và đối chứng TF–IDF tại `runs/long-thu-unseen-document-structure-cpu/`. Cả hai thư mục có `metrics.json` và `predictions.jsonl`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
