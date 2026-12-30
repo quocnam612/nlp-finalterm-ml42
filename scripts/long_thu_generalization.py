@@ -28,6 +28,9 @@ PREVIOUS = (DEVELOPMENT, TEST, HOLDOUT, INDEPENDENT_QUESTIONS, INDEPENDENT_SOURC
 FRESH_ANNOTATIONS = Path("data/long-thu-fresh.tsv")
 FRESH_LOCK = Path("data/long-thu-fresh-lock.json")
 FRESH_FILES = (FRESH_ANNOTATIONS, LOCK)
+UNSEEN_ANNOTATIONS = Path("data/long-thu-unseen.tsv")
+UNSEEN_LOCK = Path("data/long-thu-unseen-lock.json")
+UNSEEN_FILES = (UNSEEN_ANNOTATIONS, FRESH_LOCK)
 
 
 def validate_generalization(annotations, records, page_layers, previous=PREVIOUS):
@@ -47,6 +50,13 @@ def validate_generalization(annotations, records, page_layers, previous=PREVIOUS
         printed_page = f" {page_layers[page].text} "
         if any(f" {normalized(row[field])} " not in printed_page for field in ("printed_citation", "checked_excerpt")):
             raise ValueError(f"Evidence text is missing from the stated PDF page: {row['record']}")
+        if heading := row.get("source_heading"):
+            heading_page = int(row["source_heading_page"])
+            if heading_page not in raw_pages or not any(
+                f" {normalized(heading)} " in f" {paragraph} "
+                for paragraph in page_layers[heading_page].paragraphs
+            ):
+                raise ValueError(f"Source heading is missing from the split's PDF evidence: {row['record']}")
     return pages, {row["work"] for row in earlier if row["work"]}
 
 
@@ -84,14 +94,19 @@ def main():
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--dataset", choices=("generalization", "fresh"), default="generalization")
+    parser.add_argument("--dataset", choices=("generalization", "fresh", "unseen"), default="generalization")
     parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references", "document-structure"))
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
-    fresh = args.dataset == "fresh"
-    args.attribution = args.attribution or ("document-structure" if fresh else "local-references")
-    args.annotations = FRESH_ANNOTATIONS if fresh else ANNOTATIONS
+    args.attribution = args.attribution or (
+        "local-references" if args.dataset == "generalization" else "document-structure"
+    )
+    args.annotations, previous = {
+        "generalization": (ANNOTATIONS, PREVIOUS),
+        "fresh": (FRESH_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS)),
+        "unseen": (UNSEEN_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS)),
+    }[args.dataset]
     args.split = "test"
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
@@ -99,21 +114,22 @@ def main():
         suffix += "-evidence"
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
-    if fresh and args.attribution == "local-references":
+    if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     device = "" if args.llm else "-cpu"
     args.output = args.output or Path(f"runs/long-thu-{args.dataset}{suffix}{device}")
 
     manifests = ((LOCK, FILES), (INDEPENDENT_LOCK, INDEPENDENT_FILES), (HOLDOUT_LOCK, HOLDOUT_FILES))
-    if fresh:
+    if args.dataset in {"fresh", "unseen"}:
         manifests += ((FRESH_LOCK, FRESH_FILES),)
+    if args.dataset == "unseen":
+        manifests += ((UNSEEN_LOCK, UNSEEN_FILES),)
     for lock, files in manifests:
         if {str(file): sha256(file) for file in files} != json.loads(lock.read_text(encoding="utf-8")):
             raise ValueError(f"Generalization inputs differ from the frozen manifest: {lock}")
     validate_test_lock(args)
     records = {row["id"]: row for row in corpus_rows(args.corpus) if row["book"] == BOOK}
     annotations = read_annotations(args.annotations)
-    previous = (*PREVIOUS, ANNOTATIONS) if fresh else PREVIOUS
     pages, used_works = validate_generalization(annotations, records, read_page_texts(args.page_text, PDF), previous)
     metrics, rows = run(args)
     method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"

@@ -293,6 +293,12 @@ Sau bước nối hai gợi ý với đồ thị, Qwen so sánh các bản ghi n
 
 Cùng checkpoint Qwen, chỉ `long-thu-fresh-02-B` đổi bản ghi. Đường dẫn cuối đi từ lời đề tên sách ở trang 16 qua nguồn Long Thơ Tịnh Độ đến đoạn “ai dè rành rành vậy” của Lưu Chương ở trang 149. Câu `long-thu-fresh-04-A` vẫn chọn đúng lời bạt của Diệu Hỷ trên trang đó. Tập câu và nhãn giữ nguyên. Đây là lượt chấm lại sau khi sửa lỗi trên chính mẫu 14 câu.
 
+### Tập 20 câu độc lập sau khi khóa bước kiểm tra lời bạt
+
+Mẫu gồm 10 cặp cân bằng A/B, lấy từ 14 trang PDF còn lại và 10 đơn vị nguồn chưa được chú giải. Bằng chứng đáp án, đoạn chủ đề, dấu hiệu gán nguồn và tiêu đề in đều tách khỏi các tập trước, kể cả bộ kiểm toán gán nguồn. Các vế thơ, câu chuyện có lời ghi người thuật, và mục văn xuôi nối qua hai trang được kiểm tra trực tiếp trên PDF. Tệp chú giải giữ tiêu đề và số trang khi nội dung thuộc một mục in. Mười câu cần nối sang trang khác và hai câu trong nhóm này có đoạn nhiễu cùng trang với chủ đề.
+
+Bộ trích nguồn, bộ xếp hạng và bước kiểm tra bằng chứng giữ theo commit `e7566bd`. Toàn bộ corpus của ấn bản vẫn được lập chỉ mục để thực thi. Tên nguồn và mã đoạn trong chú giải dùng để chấm điểm và chạy đối chứng biết sẵn ứng viên. “Nguồn” trên tập này bao gồm mục có tiêu đề, bài kệ và truyện được thuật trong sách. Khung câu hỏi kế thừa vẫn dùng từ “kinh”. Mẫu được chọn có chủ đích để kiểm tra các kiểu nguồn này. [Câu hỏi và bằng chứng](../data/long-thu-unseen.tsv) · [Manifest](../data/long-thu-unseen-lock.json)
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
