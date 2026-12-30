@@ -280,6 +280,19 @@ Chỉ mục tăng từ 189 lên 249 bản ghi gán nguồn. Toàn bộ 189 gán 
 
 Lượt chạy dùng cùng checkpoint và giữ nguyên câu hỏi, nhãn và bằng chứng. Ở câu `long-thu-fresh-02-B`, Qwen trả đúng trang 149 nhưng chọn lời bạt của Diệu Hỷ về ích lợi của sách. Bản ghi cần tìm nằm trong lời bạt của Lưu Chương, nơi tác giả nói đọc sách giúp hiểu rõ điều khó hình dung. Kết quả 13/14 đo mức khắc phục trên mẫu đã phân tích lỗi.
 
+### Kiểm tra các đoạn nhắc cùng một tác phẩm trên cùng trang
+
+Sau bước nối hai gợi ý với đồ thị, Qwen so sánh các bản ghi nhắc cùng tác phẩm trên cùng trang khi mỗi bản ghi xác định được đoạn in chứa nó. Bước này dùng nguyên đoạn in và quy về cùng một cách gọi sách trong đầu vào của bộ xếp hạng để so sánh nội dung nhận xét. Bản ghi mới phải có điểm cao hơn, thuộc cùng nguồn và trang, đồng thời khác bản ghi chủ đề. [Mã kiểm tra](../scripts/long_thu_transfer.py)
+
+| Chỉ số Qwen trên cùng 14 câu | Trước kiểm tra đoạn in | Sau kiểm tra đoạn in |
+| --- | ---: | ---: |
+| Đúng phương án và trang | 14/14 | 14/14 |
+| Đúng trang và toàn bộ đường dẫn | 13/14 | **14/14** |
+| Đúng trang và đường dẫn ở câu khác trang | 5/6 | **6/6** |
+| Số câu từ chối | 0 | 0 |
+
+Cùng checkpoint Qwen, chỉ `long-thu-fresh-02-B` đổi bản ghi. Đường dẫn cuối đi từ lời đề tên sách ở trang 16 qua nguồn Long Thơ Tịnh Độ đến đoạn “ai dè rành rành vậy” của Lưu Chương ở trang 149. Câu `long-thu-fresh-04-A` vẫn chọn đúng lời bạt của Diệu Hỷ trên trang đó. Tập câu và nhãn giữ nguyên. Đây là lượt chấm lại sau khi sửa lỗi trên chính mẫu 14 câu.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -331,7 +344,7 @@ uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 
 Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. Các lượt chấm lại dùng `runs/long-thu-independent-trailing/`, `runs/long-thu-independent-scoped/` và `runs/long-thu-independent-scoped-opening/`. Lượt cuối ghi cả kết quả trước và sau bước kiểm tra đoạn mở đầu. Bộ 16 câu lưu lượt đầu ở `runs/long-thu-generalization/` và các lượt chấm lại ở `runs/long-thu-generalization-cross-page/`, `runs/long-thu-generalization-local-references/` và `runs/long-thu-generalization-local-references-evidence/`. Lượt cuối ghi cả kết quả trước và sau bước chọn bản ghi chứa bằng chứng. Chỉ định `--page-text` nếu lớp chữ bản Việt nằm ngoài thư mục `layers` cạnh corpus JSONL. [Nguồn báo cáo mẫu giữa kỳ](../report/hcmus/report.tex)
 
-Bộ 14 câu lưu kết quả trước sửa tại `runs/long-thu-fresh/` và kết quả sau sửa tại `runs/long-thu-fresh-document-structure/`. Lượt TF–IDF dùng cùng tên thư mục với hậu tố `-cpu`.
+Bộ 14 câu lưu lượt đầu tại `runs/long-thu-fresh/` và lượt bổ sung cấu trúc tại `runs/long-thu-fresh-document-structure/`. Lượt kiểm tra đoạn in lưu tại `runs/long-thu-fresh-document-structure-reference-verified/` và ghi cả kết quả trước và sau bước kiểm tra. Lượt TF–IDF dùng thư mục `runs/long-thu-fresh-document-structure-cpu/`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

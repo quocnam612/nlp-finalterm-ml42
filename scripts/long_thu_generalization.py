@@ -97,6 +97,8 @@ def main():
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
     if args.llm and args.attribution == "local-references":
         suffix += "-evidence"
+    if args.llm and args.attribution == "document-structure":
+        suffix += "-reference-verified"
     if fresh and args.attribution == "local-references":
         suffix = ""
     device = "" if args.llm else "-cpu"
@@ -117,6 +119,8 @@ def main():
     method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"
     if args.llm and args.attribution in LOCAL_REFERENCE_MODES:
         method = "joint_context_qwen_evidence_verified"
+    if args.llm and args.attribution == "document-structure":
+        method = "joint_context_qwen_reference_verified"
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works

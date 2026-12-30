@@ -15,7 +15,8 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_sources import (
-    ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, read_page_texts,
+    ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, paragraph_location,
+    read_page_texts,
 )
 from pq_experiment import MODEL, MODEL_REVISION, score_compatibility
 
@@ -271,8 +272,9 @@ def passage_windows(rows, titles, sources=None):
     return windows
 
 
-def qwen_passage_scores(windows, cues, checkpoint, instruction, field, label):
-    examples = ((instruction, cue, f"{label}: {row[field]}") for cue in cues for row in windows)
+def qwen_passage_scores(windows, cues, checkpoint, instruction, field, label=""):
+    prefix = f"{label}: " if label else ""
+    examples = ((instruction, cue, prefix + row[field]) for cue in cues for row in windows)
     scores = iter(score_compatibility(examples, checkpoint, 32))
     records = [row["id"] for row in windows]
     return {cue: dict(zip(records, islice(scores, len(records)), strict=True)) for cue in cues}
@@ -368,25 +370,57 @@ def verify_passages(linked, titles, context_support, citation_support, focused_r
 def competing_citations_by_page(sources):
     by_work_and_page = defaultdict(list)
     for record, (citation, page) in sources.items():
-        if citation.kind not in FOCUSED_PASSAGES:
-            by_work_and_page[citation.work, page].append(record)
+        by_work_and_page[citation.work, page].append(record)
     return {record: group for group in by_work_and_page.values() if len(group) > 1 for record in group}
 
 
-def verify_same_page(linked, competitors, citation_support):
+def verify_same_page(linked, competitors, citation_support, *, require_positive=True):
     """Resolve passages with the same work and page using the cited wording."""
     choices = []
     for choice in linked["choices"]:
         selected = choice["record"]
-        scores = citation_support[choice["text"]]
-        candidate = max(
-            (record for record in competitors.get(selected, (selected,)) if record in scores and record != linked["topic"]),
-            key=scores.get,
-        )
-        if scores[candidate] > max(0, scores[selected]):
-            choice = {**choice, "record": candidate}
+        if selected in competitors:
+            scores = citation_support[choice["text"]]
+            candidate = max(
+                (record for record in competitors[selected] if record in scores and record != linked["topic"]),
+                key=scores.get,
+            )
+            if scores[candidate] > scores[selected] and (scores[candidate] > 0 or not require_positive):
+                choice = {**choice, "record": candidate}
         choices.append(choice)
     return {**linked, "choices": choices}
+
+
+def self_reference_support(records, sources, page_texts, cues, checkpoint):
+    """Score the printed paragraphs of competing references using a common book name."""
+    references, paragraphs = {}, {}
+    for record, (citation, page) in sources.items():
+        if citation.kind != "self_reference":
+            continue
+        location = paragraph_location(records[record]["viet"], (page,), page_texts)
+        if location is not None:
+            paragraphs[record] = page_texts[page].paragraphs[location[1]]
+            references[record] = citation, page
+    competitors = competing_citations_by_page(references)
+    if not competitors:
+        return competitors, {}
+    windows = [
+        {
+            "id": record,
+            "viet": re.sub(
+                rf"\b{re.escape(normalized(references[record][0].marker))}\b",
+                "quyển sách này",
+                paragraphs[record],
+            ),
+        }
+        for record in competitors
+    ]
+    instruction = (
+        "Một bạn đọc diễn đạt lại nội dung bằng tiếng Việt hiện đại. "
+        "Hãy tìm đoạn văn gốc trong sách cổ mà bạn đó đang diễn giải. "
+        "Ưu tiên đúng nội dung nhận xét cụ thể, kể cả khi đoạn gốc dùng từ cổ hoặc diễn đạt gián tiếp."
+    )
+    return competitors, qwen_passage_scores(windows, cues, checkpoint, instruction, "viet")
 
 
 def credited_narrative_openings(records, sources):
@@ -459,9 +493,8 @@ def run(args):
     strict, _, _, strict_titles = build_graph(rows, work_attribution)
     sources = None
     if args.attribution != "legacy":
-        sources = extract_sources(
-            rows, ALIASES, read_page_texts(args.page_text, PDF), mode=args.attribution,
-        )
+        page_texts = read_page_texts(args.page_text, PDF)
+        sources = extract_sources(rows, ALIASES, page_texts, mode=args.attribution)
         graph, labels, locators, titles = build_graph(
             rows,
             lambda row: sources[row["id"]][0].work if row["id"] in sources else None,
@@ -483,7 +516,6 @@ def run(args):
                     evidence["credit_pdf_pages"] = [citation.credit_page]
     else:
         graph, labels, locators, titles = build_graph(rows, adapted_attribution)
-    page_competitors = competing_citations_by_page(sources) if sources is not None else {}
     if args.llm and args.attribution in SCOPED_MODES:
         openings = credited_narrative_openings(records, sources)
         bodies = citation_body_records(records, sources)
@@ -491,6 +523,9 @@ def run(args):
     focused_records = {
         record for record, (citation, _) in (sources or {}).items() if citation.kind in FOCUSED_PASSAGES
     }
+    page_competitors = competing_citations_by_page({
+        record: source for record, source in (sources or {}).items() if record not in focused_records
+    })
     if split == "test":
         reviewed = {item["record"]: item for row in questions for item in row["pdf_evidence"]}
         reviewed_graph, reviewed_labels, reviewed_locators, _ = build_graph(
@@ -518,6 +553,10 @@ def run(args):
     if combined is not None:
         paired_methods["joint_context_qwen"] = combined
     if args.llm:
+        if args.attribution == "document-structure":
+            reference_competitors, reference_support = self_reference_support(
+                records, sources, page_texts, cues, args.checkpoint,
+            )
         inputs = [(row, None) for row in questions] + [(row, records[row["topic"]]) for row in questions]
         qwen = iter(qwen_choices(inputs, records, args.checkpoint, 32))
         masked = [next(qwen) for _ in questions]
@@ -594,6 +633,18 @@ def run(args):
                         }
                         choice, path = graph_choice(linked, topic, graph)
                     inputs[evidence_verified] = (linked, (choice, path))
+                    if args.attribution == "document-structure":
+                        reference_verified = "joint_context_qwen_reference_verified"
+                        ranked[reference_verified] = ranked[evidence_verified]
+                        if evidence_verified in linked_records:
+                            linked = verify_same_page(
+                                linked, reference_competitors, reference_support, require_positive=False,
+                            )
+                            linked_records[reference_verified] = {
+                                item["label"]: item["record"] for item in linked["choices"]
+                            }
+                            choice, path = graph_choice(linked, topic, graph)
+                        inputs[reference_verified] = (linked, (choice, path))
         methods = {}
         for method, (question, (choice, path)) in inputs.items():
             if method == "reviewed_graph_linked":
