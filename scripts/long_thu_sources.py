@@ -57,9 +57,12 @@ TRAILING_CREDIT = re.compile(
 NARRATIVE_START = re.compile(r"^\s*(?:nhắc lại|chuyện kể|tương truyền|xưa có)\b", re.IGNORECASE)
 TRAILING_TITLE_LIST = re.compile(r"\b(?:và|cùng|hoặc|hay|lẫn)\s+(?:kinh|sách|truyện|chú|bộ)\b", re.IGNORECASE)
 MAX_CREDIT_RECORDS = 12
-ATTRIBUTION_MODES = ("structured", "extended", "trailing", "scoped", "cross-page", "local-references")
-SCOPED_MODES = {"scoped", "cross-page", "local-references"}
-REFERENCE_MODES = {"cross-page", "local-references"}
+ATTRIBUTION_MODES = (
+    "structured", "extended", "trailing", "scoped", "cross-page", "local-references", "document-structure",
+)
+LOCAL_REFERENCE_MODES = {"local-references", "document-structure"}
+REFERENCE_MODES = {"cross-page", *LOCAL_REFERENCE_MODES}
+SCOPED_MODES = {"scoped", *REFERENCE_MODES}
 SCOPED_ALIASES = {"kinh thơ": "Kinh Thơ"}
 MANTRA_ALIASES = {"đại bi": "Đại Bi", "đại bi đà la ni": "Đại Bi"}
 MANTRA_NAME = re.compile(r"(?:" + "|".join(sorted(MANTRA_ALIASES, key=len, reverse=True)) + r")\b", re.IGNORECASE)
@@ -109,6 +112,37 @@ BOOK_REPORTED_TEXT = re.compile(
     rf"\b(?i:trong|theo)\s+{OPEN}(?P<title>{NAME}){CLOSE}"
     r"\s+(?i:(?:(?:có|lại|đã)\s+)?(?:nói|chép|ghi)(?:\s+rằng)?)\s*:?\s*(?=[“‘«\"])"
 )
+AUTHOR_INTRODUCTION = re.compile(
+    rf"\btôi là họ (?P<family>{WORD}) tên (?P<given>{NAME})\s+ở về quận (?P<place>{NAME})(?=\s*\()",
+    re.IGNORECASE,
+)
+TITLE_DECLARATION = re.compile(
+    rf"\bnhan đề(?:\s+đầu\s+quyển)?(?:\s+(?:hiệu|tên))?\s+là\s*:\s*(?P<title>{NAME})(?=\s*[,.;]|$)",
+    re.IGNORECASE,
+)
+AFTERWORD_SIGNATURE = re.compile(
+    rf"\b(?:(?:tên (?P<name>{NAME}), biệt hiệu (?P<alias>{NAME}))|"
+    rf"(?:ngài (?P<author>{NAME}) hiệu {NAME}))\s+viết lời bạt này\b",
+    re.IGNORECASE,
+)
+AUTHORED_BOOK = re.compile(
+    rf"\b(?i:(?:quyển|bộ)\s+(?:văn|sách)\s+của\s+(?:ông|bà|ngài|thầy))\s+"
+    rf"(?P<author>{NAME})\s+(?i:viết|soạn)\s+để\s+(?P<purpose>[^,.;!?]+)",
+    re.IGNORECASE,
+)
+UNNAMED_BOOK = re.compile(r"\bmột\s+(?:cuốn|quyển)\s+(?:kinh|sách|văn)\b", re.IGNORECASE)
+BOOK_ANAPHOR = re.compile(r"\b(?:cuốn|quyển|bộ)\s+(?:này|ấy|đó)\b", re.IGNORECASE)
+VERSE_INTRO = re.compile(
+    r"\b(?:bài kệ(?:\s+(?:niệm|tụng|đọc)\s+(?:một|\d+)\s+biến)?\s+như (?:vầy|sau)|kệ rằng)\s*:?",
+    re.IGNORECASE,
+)
+NAMED_VERSE = re.compile(rf"\b(?i:niệm|tụng|đọc)\s+(?i:bài)\s+(?P<author>{NAME})\s+(?P<theme>khen\s+{WORD})\b")
+VERSE_SPEAKER = re.compile(rf'\b(?:tên|ông|bà|ngài)\s+{OPEN}(?P<name>{NAME}){CLOSE}\s*$', re.IGNORECASE)
+VERSE_END = re.compile(
+    r"\b(?:viết kệ xong|đọc (?:bài )?kệ rồi|đọc xong|lạy đảnh lễ rồi lui|bài kệ này (?:oai lực|truyền bá))\b",
+    re.IGNORECASE,
+)
+VERSE_COPY = re.compile(r"\b(?:viết dùm|chép|sao chép)\s+bài kệ\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -123,6 +157,7 @@ class Citation:
     credit_record: str | None = None
     credit_page: int | None = None
     antecedent_page: int | None = None
+    preceding_text: str = ""
 
 
 @dataclass(frozen=True)
@@ -635,6 +670,180 @@ def link_books_in_narratives(rows, page_texts, sources):
                     books.setdefault(normalized(name), (record, citation, page))
 
 
+def link_self_references(rows, page_texts, sources):
+    """Derive the book's title and author from an explicit first-person declaration."""
+    declarations = []
+    for row in rows:
+        text = unicodedata.normalize("NFC", row["viet"])
+        if (author := AUTHOR_INTRODUCTION.search(text)) and (title := TITLE_DECLARATION.search(text)):
+            declarations.append((row, author, title))
+    if len(declarations) != 1:
+        return
+    row, author, title = declarations[0]
+    work = title["title"]
+    name = f'{author["family"]} {author["given"]}'
+    place = author["place"]
+    statement = Citation(work, title[0], title.start(), title.end(), False, kind="reference")
+    if (page := citation_page(row, statement, page_texts)) is None:
+        return
+    sources.setdefault(row["id"], (statement, page))
+    forms = [rf"(?:bộ|sách|quyển)\s+{re.escape(work)}"]
+    title_parts = work.split()
+    place_length = len(place.split())
+    if normalized(work).startswith(normalized(place) + " ") and len(title_parts) > place_length:
+        theme = re.escape(" ".join(title_parts[place_length:]))
+        forms.extend((
+            rf"văn\s+{theme}\s+của\s+(?:ông|bà|ngài)\s+{re.escape(name)}",
+            rf"(?:quyển|bộ)\s+văn\s+(?:ông|bà|ngài)\s+{re.escape(place)}\s+(?:này|ấy|đó)",
+        ))
+    mention = re.compile(r"\b(?:" + "|".join(forms) + r")\b", re.IGNORECASE)
+    for index, reference in enumerate(rows):
+        if reference["id"] in sources:
+            continue
+        text = unicodedata.normalize("NFC", reference["viet"])
+        if match := mention.search(text):
+            pages = reference["extra"]["viet_pdf_pages"]
+            location = paragraph_location(text, pages, page_texts)
+            preceding = []
+            if location is not None:
+                for prior in reversed(rows[max(0, index - 2):index]):
+                    if paragraph_location(prior["viet"], prior["extra"]["viet_pdf_pages"], page_texts) != location:
+                        break
+                    preceding.append(prior["viet"])
+            citation = Citation(
+                work, match[0], match.start(), match.end(), False, kind="self_reference",
+                antecedent=row["id"], antecedent_page=page,
+                preceding_text=" ".join(reversed(preceding)),
+            )
+            if (ref_page := citation_page(reference, citation, page_texts)) is not None:
+                sources[reference["id"]] = citation, ref_page
+
+
+def link_signed_afterwords(rows, page_texts, sources):
+    """Connect a closing signature to its own printed afterword heading and body."""
+    by_page = {}
+    for row in rows:
+        if len(row["extra"]["viet_pdf_pages"]) == 1:
+            page, = row["extra"]["viet_pdf_pages"]
+            by_page.setdefault(page, []).append(row)
+    for page, passages in by_page.items():
+        if page not in page_texts:
+            continue
+        paragraphs = page_texts[page].paragraphs
+        headings = [i for i, paragraph in enumerate(paragraphs) if paragraph.startswith("lời bạt ")]
+        if not headings:
+            continue
+        for signature in passages:
+            text = unicodedata.normalize("NFC", signature["viet"])
+            match = AFTERWORD_SIGNATURE.search(text)
+            if not match or not (location := paragraph_location(text, (page,), page_texts)):
+                continue
+            boundary = max((i for i in headings if i < location[1]), default=None)
+            name = match["name"] or match["author"]
+            alias = normalized(match["alias"] or name)
+            if boundary is None or f" {alias} " not in f" {paragraphs[boundary]} ":
+                continue
+            work = f"Lời bạt của {name}"
+            anchor = Citation(work, match[0], match.start(), match.end(), False, kind="afterword")
+            sources.setdefault(signature["id"], (anchor, page))
+            for part in passages:
+                if part["id"] in sources:
+                    continue
+                if (body := paragraph_location(part["viet"], (page,), page_texts)) and boundary < body[1] <= location[1]:
+                    sources[part["id"]] = (
+                        replace(anchor, start=0, end=0, antecedent=signature["id"], antecedent_page=page), page,
+                    )
+
+
+def link_authored_books(rows, page_texts, sources):
+    """Resolve a book identified by author and purpose in a story."""
+    for index, row in enumerate(rows):
+        text = unicodedata.normalize("NFC", row["viet"])
+        match = AUTHORED_BOOK.search(text)
+        segment = row["extra"].get("segment")
+        if not match or not segment or row["id"] in sources:
+            continue
+        author = match["author"]
+        if not all(word[0].isupper() for word in re.findall(WORD, author)):
+            continue
+        purpose = re.sub(r"\s+vậy$", "", match["purpose"], flags=re.IGNORECASE)
+        purpose = re.sub(r"^((?:khuyên|dạy|bảo))\s+người\s+", r"\1 ", purpose, flags=re.IGNORECASE)
+        work = f"Văn {purpose} của {author}"
+        citation = Citation(work, match[0], match.start(), match.end(), False, kind="reference")
+        if (page := citation_page(row, citation, page_texts)) is None:
+            continue
+        sources[row["id"]] = citation, page
+        neighbors = (
+            (rows[max(0, index - 1):index], UNNAMED_BOOK),
+            (rows[index + 1:index + 2], BOOK_ANAPHOR),
+        )
+        for adjacent, pattern in neighbors:
+            for reference in adjacent:
+                if reference["id"] in sources or reference["extra"].get("segment") != segment:
+                    continue
+                body = unicodedata.normalize("NFC", reference["viet"])
+                if found := pattern.search(body):
+                    inherited = Citation(
+                        work, found[0], found.start(), found.end(), False, kind="book_reference",
+                        antecedent=row["id"], antecedent_page=page,
+                    )
+                    ref_page = citation_page(reference, inherited, page_texts)
+                    if ref_page is not None and abs(ref_page - page) <= 1:
+                        sources[reference["id"]] = inherited, ref_page
+
+
+def link_verse_blocks(rows, page_texts, sources):
+    """Attribute delimited verse and its translation within the same section."""
+    for index, row in enumerate(rows):
+        text = unicodedata.normalize("NFC", row["viet"])
+        intro = VERSE_INTRO.search(text)
+        segment = row["extra"].get("segment")
+        if not intro or not segment or row["id"] in sources:
+            continue
+        named = NAMED_VERSE.search(text[:intro.start()])
+        if named:
+            work = f'Kệ {named["theme"]} của {named["author"]}'
+        else:
+            speaker = VERSE_SPEAKER.search(row["extra"].get("section_viet") or "")
+            if not speaker or len(speaker["name"].split()) < 2:
+                continue
+            work = f'Kệ của {speaker["name"].title()}'
+        cue = Citation(work, intro[0].strip(), intro.start(), intro.end(), False, kind="reference")
+        if (page := citation_page(row, cue, page_texts)) is None:
+            continue
+        verse = []
+        for part in islice(rows, index + 1, None):
+            pages = part["extra"]["viet_pdf_pages"]
+            if (
+                not pages or min(pages) < page or max(pages) > page + 1
+                or part["extra"].get("segment") != segment or part["id"] in sources
+                or VERSE_INTRO.search(part["viet"])
+            ):
+                break
+            end = VERSE_END.search(part["viet"])
+            words = normalized(part["viet"][:end.start()] if end else part["viet"]).split()
+            if len(pages) == 1 and words:
+                verse.append((part, pages[0]))
+            if end:
+                for content, content_page in verse:
+                    sources[content["id"]] = (
+                        replace(cue, start=0, end=0, kind="verse", antecedent=row["id"], antecedent_page=page),
+                        content_page,
+                    )
+                for reference in rows[max(0, index - 2):index]:
+                    if (
+                        reference["extra"].get("segment") == segment
+                        and reference["extra"]["viet_pdf_pages"] == [page]
+                        and (copy := VERSE_COPY.search(reference["viet"]))
+                    ):
+                        citation = Citation(
+                            work, copy[0], copy.start(), copy.end(), False, kind="book_reference",
+                            antecedent=row["id"], antecedent_page=page,
+                        )
+                        sources.setdefault(reference["id"], (citation, page))
+                break
+
+
 def extract_sources(rows, known_aliases, page_texts, *, mode="structured"):
     sources = {}
     if mode in SCOPED_MODES:
@@ -663,8 +872,13 @@ def extract_sources(rows, known_aliases, page_texts, *, mode="structured"):
     if mode in REFERENCE_MODES:
         link_story_references(rows, page_texts, sources)
         link_formula_references(rows, page_texts, sources)
-    if mode == "local-references":
+    if mode in LOCAL_REFERENCE_MODES:
         link_composition_parts(rows, page_texts, sources)
         link_quote_glosses(rows, page_texts, sources)
         link_books_in_narratives(rows, page_texts, sources)
+    if mode == "document-structure":
+        link_self_references(rows, page_texts, sources)
+        link_signed_afterwords(rows, page_texts, sources)
+        link_authored_books(rows, page_texts, sources)
+        link_verse_blocks(rows, page_texts, sources)
     return sources

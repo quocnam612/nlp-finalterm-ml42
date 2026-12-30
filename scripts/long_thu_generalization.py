@@ -14,7 +14,7 @@ from long_thu_independent import (
     validate_annotations,
     write_predictions,
 )
-from long_thu_sources import read_page_texts
+from long_thu_sources import LOCAL_REFERENCE_MODES, read_page_texts
 from long_thu_transfer import (
     BOOK, DEVELOPMENT, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
     run, sha256, validate_test_lock,
@@ -85,11 +85,12 @@ def main():
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--dataset", choices=("generalization", "fresh"), default="generalization")
-    parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references"), default="local-references")
+    parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references", "document-structure"))
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
     fresh = args.dataset == "fresh"
+    args.attribution = args.attribution or ("document-structure" if fresh else "local-references")
     args.annotations = FRESH_ANNOTATIONS if fresh else ANNOTATIONS
     args.split = "test"
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
@@ -114,7 +115,7 @@ def main():
     pages, used_works = validate_generalization(annotations, records, read_page_texts(args.page_text, PDF), previous)
     metrics, rows = run(args)
     method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"
-    if args.llm and args.attribution == "local-references":
+    if args.llm and args.attribution in LOCAL_REFERENCE_MODES:
         method = "joint_context_qwen_evidence_verified"
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)

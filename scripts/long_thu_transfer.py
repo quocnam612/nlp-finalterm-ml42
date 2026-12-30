@@ -28,7 +28,10 @@ TEST = Path("data/long-thu-test.tsv")
 TEST_LOCK = Path("data/long-thu-test-lock.json")
 ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
-FOCUSED_PASSAGES = {"credited_passage", "continued_passage", "formula_anaphor", "composition_part", "quote_gloss"}
+FOCUSED_PASSAGES = {
+    "credited_passage", "continued_passage", "formula_anaphor", "composition_part", "quote_gloss",
+    "afterword", "self_reference", "book_reference", "verse",
+}
 REFERENCE_PASSAGES = {"reference", "internal_reference", "story_opening", "formula_reference"}
 OPENING_CUE = re.compile(
     r"\b(?:mở đầu|phần đầu (?:của )?(?:câu chuyện|lời kể|đoạn trích)"
@@ -248,7 +251,7 @@ def passage_windows(rows, titles, sources=None):
                 continuation = after[:1] if anchor.rstrip().endswith((",", ":")) else []
                 quoted = [anchor, *continuation]
             elif citation.kind in FOCUSED_PASSAGES:
-                quoted = [anchor]
+                quoted = [citation.preceding_text, anchor] if citation.preceding_text else [anchor]
             elif citation.retrospective:
                 quoted = [*reversed(before), anchor[:citation.start]]
                 if citation.credit_record:
