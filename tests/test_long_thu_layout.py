@@ -3,7 +3,7 @@ from itertools import groupby
 
 from cv18_qa import normalized
 from long_thu_evidence import (
-    EvidenceView, anchor_checks, clue_clauses, evidence_views, ordered_details, ordered_evidence_checks,
+    EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, evidence_views, ordered_details, ordered_evidence_checks,
     prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
 )
 from long_thu_layout import index_layout_sources, matches_annotated_source
@@ -27,6 +27,25 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_verse_comparison_controls_candidate_order(self):
+        cue = "câu kệ nhắc rằng khách đi đêm khó thấy đường"
+        first = EvidenceView("Đường xa có bạn", role="Vế trong bài")
+        second = EvidenceView("Đêm tối khó tìm đường", role="Vế trong bài")
+        checks = contrast_checks(cue, first, second)
+        self.assertIn(f"Bản ghi 1: {first.text}", checks[0][2])
+        self.assertIn(f"Bản ghi 1: {second.text}", checks[1][2])
+        self.assertEqual(checks[2][1], "khách đi đêm khó thấy đường")
+        self.assertGreater(contrast_gain(cue, (2, -1, 1, -2)), 0)
+        self.assertLessEqual(contrast_gain(cue, (2, 1, 1, -2)), 0)
+
+    def test_analogy_comparison_requires_the_connection(self):
+        cue = "lời giải ví lời hứa với hạt giống"
+        first = EvidenceView("Người ta gieo hạt giống.")
+        second = EvidenceView("Lời hứa cũng như hạt giống, phải chăm mới có quả.")
+        self.assertEqual(len(contrast_checks(cue, first, second)), 4)
+        self.assertLessEqual(contrast_gain(cue, (0, 3, -2, -1)), 0)
+        self.assertGreater(contrast_gain(cue, (0, 3, -2, 1)), 0)
+
     def test_anchor_context_stays_within_the_source_and_masks_only_the_record(self):
         first = Citation("Một mục", "", 0, 0, False)
         other = Citation("Mục khác", "", 0, 0, False)

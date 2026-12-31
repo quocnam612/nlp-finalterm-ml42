@@ -29,12 +29,12 @@ def evidence_locations(annotations, records):
     return ids, pages
 
 
-def validate_annotations(questions, sources, records):
+def validate_annotations(questions, sources, records, *, shared_pages=False):
     earlier = [row for path in (DEVELOPMENT, TEST, HOLDOUT) for row in read_annotations(path)]
     prior_ids, prior_pages = evidence_locations(earlier, records)
     qa_ids, qa_pages = evidence_locations(questions, records)
     audit_ids, audit_pages = evidence_locations(sources, records)
-    if (qa_ids | audit_ids) & prior_ids or (qa_pages | audit_pages) & prior_pages:
+    if (qa_ids | audit_ids) & prior_ids or (not shared_pages and (qa_pages | audit_pages) & prior_pages):
         raise ValueError("Independent evidence overlaps with an earlier Long Thư set.")
     if qa_ids & audit_ids or qa_pages & audit_pages:
         raise ValueError("QA and attribution-audit evidence must use separate pages.")
@@ -101,7 +101,7 @@ def main():
     if args.output is None:
         suffix = {"extended": "", "scoped": "-scoped-opening"}.get(args.attribution, f"-{args.attribution}")
         if args.attribution == LAYOUT_MODE:
-            suffix += "-page-verified" if args.llm else "-cpu"
+            suffix += "-contrast-verified" if args.llm else "-cpu"
         args.output = Path(f"runs/long-thu-independent{suffix}")
 
     frozen = json.loads(LOCK.read_text(encoding="utf-8"))

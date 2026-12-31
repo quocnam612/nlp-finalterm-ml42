@@ -15,8 +15,8 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
-    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, evidence_views, ordered_details,
-    ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
+    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain, evidence_views,
+    ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
@@ -35,6 +35,7 @@ TEST_LOCK = Path("data/long-thu-test-lock.json")
 ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
 LAYOUT_VERIFIED_METHOD = "joint_context_qwen_layout_anchor_verified"
 LAYOUT_PAGE_METHOD = "joint_context_qwen_layout_page_verified"
+LAYOUT_CONTRAST_METHOD = "joint_context_qwen_layout_contrast_verified"
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -599,6 +600,46 @@ def evaluate_layout_verification(
             pages_verified.append({**item, "record": record})
         save_layout_revision(
             row, LAYOUT_VERIFIED_METHOD, LAYOUT_PAGE_METHOD, verified, pages_verified,
+            graph, labels, records, locators, sources,
+        )
+
+    contrast_prompts = {}
+    for row in traces:
+        for item in row["choices"]:
+            cue, label = item["text"], item["label"]
+            selected = row["linked_records"].get(LAYOUT_PAGE_METHOD, {}).get(label)
+            if selected is None:
+                continue
+            source, page = sources[selected]
+            for candidate in row["retrieved"][LAYOUT_PAGE_METHOD][label]:
+                other, other_page = sources[candidate]
+                if candidate == selected or (other.work, other_page) != (source.work, page):
+                    continue
+                key = cue, selected, candidate
+                if key not in contrast_prompts:
+                    contrast_prompts[key] = contrast_checks(cue, views[selected], views[candidate])
+    gains = defaultdict(dict)
+    if any(contrast_prompts.values()):
+        logits = iter(score_compatibility(chain.from_iterable(contrast_prompts.values()), checkpoint, 32))
+        for (cue, selected, candidate), checks in contrast_prompts.items():
+            if checks:
+                gains[cue, selected][candidate] = contrast_gain(cue, list(islice(logits, len(checks))))
+    for row in traces:
+        row["methods"][LAYOUT_CONTRAST_METHOD] = row["methods"][LAYOUT_PAGE_METHOD]
+        row["retrieved"][LAYOUT_CONTRAST_METHOD] = row["retrieved"][LAYOUT_PAGE_METHOD]
+        if LAYOUT_PAGE_METHOD not in row["linked_records"]:
+            continue
+        choices = [
+            {**item, "record": row["linked_records"][LAYOUT_PAGE_METHOD][item["label"]]} for item in row["choices"]
+        ]
+        revised = []
+        for item in choices:
+            selected = item["record"]
+            preferences = gains[item["text"], selected]
+            candidate = max(preferences, key=preferences.get, default=selected)
+            revised.append({**item, "record": candidate if preferences.get(candidate, 0) > 0 else selected})
+        save_layout_revision(
+            row, LAYOUT_PAGE_METHOD, LAYOUT_CONTRAST_METHOD, choices, revised,
             graph, labels, records, locators, sources,
         )
 

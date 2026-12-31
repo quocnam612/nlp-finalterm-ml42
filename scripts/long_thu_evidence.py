@@ -15,6 +15,26 @@ CLAUSE_BOUNDARY = re.compile(r"[,;]|\s+(?:và|với|mà|nhưng)\s+")
 ORIGINAL_VERSE_CUE = re.compile(r"\b(?:(?:câu|dòng|vế) kệ|nguyên văn|bản gốc)\b")
 TRANSLATED_VERSE_CUE = re.compile(r"\b(?:bản dịch|lời dịch|dịch nghĩa|dịch kệ)\b")
 ORDERED_CUE = re.compile(r"\b(?:nối tiếp|tiếp nối|ngay sau|theo sau|sau (?:khi|lời|đoạn))\b")
+VERSE_CLAIM = re.compile(
+    r"^(?:câu|dòng|vế) kệ(?: (?:nhắc rằng|nói rằng|cho rằng|nói|nhắc|cầu|khuyên|than|hỏi))? ", re.IGNORECASE,
+)
+ANALOGY_CUE = re.compile(r"\bví .+ với\b")
+VERSE_LINE_ROLES = {"Dòng mở đầu của bài", "Vế trong bài"}
+VERSE_COMPARISON = (
+    "Which line directly states the proposition in the Vietnamese query? "
+    "The first line is the current selection and the second line is another candidate. "
+    "Return yes if the second line more directly matches the specific subject and observation in the query. "
+    "Return no for ties or weaker evidence."
+)
+PROPOSITION_INSTRUCTION = (
+    "Does the candidate line express the same proposition as the Vietnamese query? "
+    "The query can paraphrase old Vietnamese. A related idea or shared topic is insufficient. "
+    "Check the specific subject, action or state, and any contrast."
+)
+ANALOGY_INSTRUCTION = (
+    "Does the candidate itself connect the two situations or concepts named in the Vietnamese query? "
+    "A passage about only one of the two situations or setting up the analogy is insufficient."
+)
 CLAUSE_INSTRUCTION = (
     "Xác định đoạn văn có nêu rõ nội dung gợi ý không. "
     "Đối chiếu sự việc và đối tượng, đồng thời nhận cách nói đồng nghĩa trong văn cổ."
@@ -202,6 +222,36 @@ def verify_ordered_page(selected, candidates, scores, sources):
         if details and gain > best_gain and all(score > 0 for score in details):
             best, best_gain = record, gain
     return best
+
+
+def contrast_checks(cue, current, alternative):
+    """Ask about the specific proposition or the connection expressed by an analogy."""
+    claim = VERSE_CLAIM.sub("", cue)
+    if claim != cue and current.role in VERSE_LINE_ROLES and alternative.role in VERSE_LINE_ROLES:
+        # Aligned translations already have a separate comparison against the original.
+        if current.gloss or alternative.gloss:
+            return ()
+        return tuple(
+            (VERSE_COMPARISON, query, f"Bản ghi 1: {first}\nBản ghi 2: {second}")
+            for query in (cue, claim)
+            for first, second in ((current.text, alternative.text), (alternative.text, current.text))
+        )
+    if not current.role and not alternative.role and ANALOGY_CUE.search(normalized(cue)):
+        return tuple(
+            (instruction, cue, view.text)
+            for instruction in (PROPOSITION_INSTRUCTION, ANALOGY_INSTRUCTION)
+            for view in (current, alternative)
+        )
+    return ()
+
+
+def contrast_gain(cue, scores):
+    """Require both comparisons to favor the alternative before changing the record."""
+    if VERSE_CLAIM.match(cue):
+        forward, reverse, claim_forward, claim_reverse = scores
+        return min(forward, claim_forward, -reverse, -claim_reverse)
+    current, alternative, current_relation, alternative_relation = scores
+    return min(alternative - max(0, current) - 2, alternative_relation - max(0, current_relation))
 
 
 def verse_views(layout, scopes, positions, sources):
