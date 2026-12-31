@@ -354,6 +354,20 @@ Với gợi ý có ít nhất hai vế đủ dài, Qwen chấm mức hỗ trợ 
 
 Tập mới có 32 câu theo 16 cặp A/B, từ 23 trang và 16 nguồn chưa được chú giải ở các bộ trước. Có 24 câu cần nối qua trang. Mẫu tập trung vào mục văn xuôi có tiêu đề, kèm một bài kệ và một truyện ghi người thuật. Các đoạn, tiêu đề và dấu gán nguồn được đối chiếu trên PDF. Đoạn có nhãn và dấu gán nguồn tách theo mã bản ghi và trang khỏi toàn bộ chú giải trước, kể cả bộ kiểm toán. Toàn bộ sách vẫn nằm trong chỉ mục khi suy luận. Một đối chứng được cấp sẵn trang của hai ứng viên, rồi luôn chọn ứng viên cùng trang với đoạn chủ đề nếu chỉ có một, đúng 8, sai 6 và từ chối 18 câu. [Chú giải 32 câu](../data/long-thu-broad.tsv) · [Manifest](../data/long-thu-broad-lock.json)
 
+| Lượt đầu trên 32 câu | Đúng phương án và trang | Khớp bản ghi và đường dẫn |
+| --- | ---: | ---: |
+| TF–IDF có ngữ cảnh và đồ thị | 30/32 | 6/32 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 32/32 | 13/32 |
+| Qwen xác minh bản ghi theo cấu trúc in | 32/32 | **29/32** |
+| Thêm kiểm tra từng vế gợi ý | 32/32 | **29/32** |
+| Cấp đúng mã ứng viên, dùng đồ thị tự trích | 32/32 | 32/32 |
+
+Các phương án dùng cùng checkpoint và chỉ mục. Lượt đầu chạy từ commit `e02f585`, được khóa trước khi xem dự đoán trên tập 32 câu. Pipeline Qwen khớp đường dẫn ở 21/24 câu khác trang và 8/8 câu cùng trang, toàn bộ 32 câu đều có bản ghi đúng trong năm ứng viên. Ba câu sai ở cấp bản ghi vẫn trỏ đúng trang. Đối chứng Qwen chỉ chọn A/B từ hai đoạn đã liên kết đúng phương án và trang ở 18/32 câu khi thấy đoạn chủ đề và 16/32 khi ẩn.
+
+Ba lỗi là chọn tiền đề thay cho câu chất vấn ở trang 29, chọn một mẩu câu tiếp nối thay cho đoạn ví dụ về gỗ ở trang 30 và chọn lời dẫn về người xuất gia thay cho lời cảnh tỉnh ở trang 93. Phép chấm đường dẫn đối chiếu tiêu đề và trang in, hoặc mã bản ghi của lời dẫn hay lời ghi người thuật. Tên nút do hệ thống đặt có thể khác chuỗi tên trong chú giải. `literal_answer_and_path` lưu riêng phép so chuỗi tên.
+
+Chấm lại trên bộ 20 câu, phiên bản kiểm tra từng vế ban đầu sửa được câu về cá nhỏ nhưng chọn nhầm bản ghi đứng trước ở câu về người chữa bệnh. Phiên bản cuối yêu cầu mỗi vế có điểm hỗ trợ ít nhất bằng bản ghi đang chọn, đồng thời tất cả vế đều đạt điểm dương. Điều kiện này giữ đáp án đúng của câu về người chữa bệnh và sửa câu về cá nhỏ ở trang 102. Điểm đường dẫn tăng từ 15/20 lên 16/20, trong đó nhóm khác trang tăng từ 7/10 lên 8/10. Điểm trang giữ ở 18/20. Hai bộ hồi quy giữ mức 14/14 và 16/16. Toàn bộ dự đoán và chỉ số trên bộ 32 câu trùng với lượt đầu.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -424,6 +438,8 @@ Bộ 14 câu lưu lượt đầu tại `runs/long-thu-fresh/` và lượt bổ s
 Bộ 20 câu lưu lượt Qwen theo mẫu cũ tại `runs/long-thu-unseen-document-structure-reference-verified/` và lượt theo mẫu mới tại `runs/long-thu-unseen-document-structure-reference-verified-natural/`. Đối chứng TF–IDF dùng `runs/long-thu-unseen-document-structure-cpu/` và `runs/long-thu-unseen-document-structure-natural-cpu/`. Các thư mục có `metrics.json` và `predictions.jsonl`.
 
 Các lượt `layout` trước kiểm tra bằng chứng lưu ở `runs/long-thu-unseen-layout-natural/`, `runs/long-thu-fresh-layout/` và `runs/long-thu-generalization-layout/`. Lượt mới lưu ở `runs/long-thu-unseen-layout-grounded-natural/`, `runs/long-thu-fresh-layout-grounded/`, `runs/long-thu-generalization-layout-grounded/` và `runs/long-thu-independent-layout-grounded/`. Mỗi lượt mới ghi cả kết quả trước và sau khi xác minh bản ghi. Chạy kiểm thử bằng `PYTHONPATH=scripts uv run --locked python -m unittest discover -s tests`.
+
+Lượt đầu trên bộ 32 câu lưu ở `runs/long-thu-broad-e02f585-frozen/`. Lượt chấm lại lưu ở `runs/long-thu-broad-layout-clauses-natural/` và đối chứng CPU ở `runs/long-thu-broad-layout-natural-cpu/`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

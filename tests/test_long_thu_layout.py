@@ -34,15 +34,18 @@ class LayoutSourceTests(unittest.TestCase):
     def test_clause_verification_requires_all_parts_and_independent_evidence(self):
         cue = "người đi tìm hạt giống và người sửa lại cổng làng"
         choices = [{"label": "A", "text": cue, "record": "partial"}]
-        candidates = {"A": ["partial", "borrowed", "other-page", "complete"]}
+        candidates = {"A": ["partial", "borrowed", "other-page", "weaker", "complete"]}
         views = {
             "partial": EvidenceView("Tìm được hạt giống."),
             "borrowed": EvidenceView("Khi tới làng,", (("partial", "tìm được hạt giống."),)),
             "other-page": EvidenceView("Sửa cổng trước khi đi tìm giống."),
+            "weaker": EvidenceView("Họ sửa lại cổng và có thể tìm được hạt giống."),
             "complete": EvidenceView("Họ tìm hạt giống rồi sửa lại cổng làng."),
         }
         sources = {record: (None, 2 if record == "other-page" else 1) for record in views}
-        scores = {cue: {"partial": (-2, 3), "borrowed": (4, 5), "other-page": (5, 5), "complete": (2, 2)}}
+        scores = {cue: {
+            "partial": (-2, 3), "borrowed": (5, 5), "other-page": (5, 5), "weaker": (4, 2.9), "complete": (2, 4),
+        }}
         anchor_scores = {cue: {"borrowed": (-1, 1)}}
         result = verify_clauses(choices, candidates, scores, anchor_scores, views, sources)
         self.assertEqual(result[0]["record"], "complete")

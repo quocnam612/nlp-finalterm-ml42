@@ -52,8 +52,13 @@ def verify_clauses(choices, shortlist, scores, anchor_scores, views, sources):
         if missing:
             candidates = (
                 record for record in shortlist[choice["label"]]
-                if record in support and min(support[record]) > 0
+                if record in support
                 and sources[record][1] == sources[selected][1]
+                # Keep the evidence already supported by the selected record.
+                and all(
+                    new > 0 and new >= old
+                    for new, old in zip(support[record], support[selected], strict=True)
+                )
                 and (
                     all(item != selected for item, _ in views[record].continuation)
                     or all(anchor_scores[cue][record][index] > 0 for index in missing)

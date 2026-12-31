@@ -165,19 +165,18 @@ mã bản ghi và trang của dấu hiệu gán nguồn. Kiểm tra nội dung
 cùng trang chuyển dự đoán về A Nan từ dòng dẫn sang bản ghi kể
 việc ông cất lời hỏi.
 
-Gán nguồn theo cấu trúc lời bạt, kệ và cách gọi tác phẩm phục hồi
-cả hai cạnh trên mẫu 14 câu. Trên mẫu 20 câu, lập chỉ mục theo
-tiêu đề và phạm vi in nâng độ phủ cạnh nguồn từ 2/20 lên 20/20.
-Lượt chấm lại đúng trang ở 18/20 và khớp bản ghi cùng đường dẫn
-ở 14/20. Đối chiếu vế kệ với dòng dịch tương ứng nâng điểm lên
-15/20, gồm 7/10 câu cần nối qua trang.
+Trên mẫu 20 câu, chỉ mục theo phạm vi in nâng độ phủ cạnh nguồn
+từ 2/20 lên 20/20. Xác minh từng vế gợi ý nâng điểm đường dẫn
+lên 16/20 và giữ đúng 18/20 trang. Trên tập 32 câu từ 23 trang mới, Qwen chọn
+đúng cả 32 trang và khớp đường dẫn ở 29/32 câu, gồm 21/24 câu nối
+qua trang. TF--IDF có ngữ cảnh khớp đường dẫn ở 6/32 câu.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
 hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
-gán nguồn cho cả mục, kệ và truyện. Lỗi còn lại trên mẫu 20 câu
-tập trung vào vị trí bằng chứng và các bản dịch tương đương.
+gán nguồn cho cả mục, kệ và truyện. Lỗi trên tập 32 câu nằm ở
+chọn bản ghi, dù cả ba trường hợp đều đúng trang.
 
 \textbf{Nguồn và mã thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
