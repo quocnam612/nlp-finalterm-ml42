@@ -487,6 +487,14 @@ Pipeline khớp 22/24 đường dẫn nối qua trang và 8/8 đường dẫn c�
 
 Hai lỗi đều ở cặp 11. Câu 11-A chọn lời dẫn của Lão Tử ở trang 136 thay cho vế sau nêu lòng từ đứng đầu. Bản ghi chuẩn vẫn nằm trong năm ứng viên. Câu 11-B chọn câu nói về tu phước riêng ở trang 135 trong khi gợi ý hỏi kết quả của việc tu phước và tu huệ. Bản ghi chuẩn vắng mặt trong năm ứng viên.
 
+### Chọn bản ghi trả lời đủ ý
+
+Với lời giải có câu in tách thành nhiều bản ghi, pipeline đối chiếu phần chi tiết trong gợi ý với lời dẫn và vế tiếp theo. Qwen chấm hai thứ tự của cặp bản ghi, rồi kiểm tra vế tiếp theo cùng phần đứng trước và dưới điều kiện che vế đó. Với gợi ý phân biệt hoặc so sánh, pipeline xét tối đa tám ứng viên theo điểm TF–IDF trong cùng nguồn và trang. Qwen chấm riêng mức khớp nội dung và mức đầy đủ của hai vế so sánh. [Mã chọn bản ghi](../scripts/long_thu_transfer.py) · [Mã xác minh](../scripts/long_thu_evidence.py)
+
+Lượt chấm lại bộ 32 câu qua ranh giới trang dùng cùng checkpoint và nhãn đã khóa. Số đường dẫn đúng tăng từ 30/32 lên 32/32. Cả 24 câu nối qua trang và 12 câu có phương án nhiễu trên trang chủ đề đều khớp đường dẫn. Hai bản ghi được sửa gồm vế nói lòng từ đứng đầu trong ba ngôi báu ở trang 136, và câu “Tu phước được giàu sang, tu huệ được sáng ngỏ” ở trang 135. Bản ghi trang 135 đứng thứ sáu theo điểm TF–IDF trong nguồn và trang đã chọn, và trở lại nhóm ứng viên ở bước mới. Mốc 30/32 vẫn là điểm lượt đầu của bộ này trước phân tích lỗi.
+
+Kiểm tra hồi quy bước mới trên các dự đoán đã lưu giữ các mức 61/64, 48/50, 32/32 và 20/20 đường dẫn. Toàn bộ 20 kiểm thử mã đều đạt.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -577,6 +585,8 @@ Các lượt có bước phân biệt bản ghi dùng hậu tố `-layout-contra
 Các lượt truy xuất lại theo loại lời dẫn dùng hậu tố `-layout-role-recovery`, kèm `-natural` cho bộ 64 câu. Chỉ số `joint_context_qwen_layout_role_recovery` ghi kết quả sau bước mới.
 
 Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-boundary-32-layout-preceding-verified-natural/`. Chỉ số chính của cấu hình này là `joint_context_qwen_layout_preceding_verified`.
+
+Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

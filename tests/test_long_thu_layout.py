@@ -4,7 +4,8 @@ from itertools import groupby
 from cv18_qa import normalized
 from long_thu_evidence import (
     EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, evidence_views, ordered_details, ordered_evidence_checks,
-    preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, speech_gain, speech_role,
+    preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, proposition_check,
+    proposition_gain, speech_gain, speech_role,
     verify_anchor, verify_clauses, verify_ordered_page,
 )
 from long_thu_layout import index_layout_sources, matches_annotated_source
@@ -28,6 +29,17 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_proposition_verification_requires_complete_comparisons(self):
+        self.assertEqual(proposition_check("lời phân biệt tác dụng của hai loại cây")[0], "comparison")
+        self.assertGreater(proposition_gain("comparison", (0, 4, 0, 4)), 0)
+        self.assertLessEqual(proposition_gain("comparison", (0, 4, 0, -2)), 0)
+
+    def test_explanation_verification_requires_support_from_the_continuation(self):
+        cue = "lời giải lòng kiên nhẫn được đặt lên trước trong ba đức tính"
+        self.assertEqual(proposition_check(cue), ("explanation", "lòng kiên nhẫn được đặt lên trước"))
+        self.assertGreater(proposition_gain("explanation", (2, -1, -4, -1, 2, -2)), 0)
+        self.assertLessEqual(proposition_gain("explanation", (2, -1, -4, -1, 2, 2)), 0)
+
     def test_preceding_context_stops_at_the_source_boundary_and_masks_only_the_record(self):
         source = Citation("Bài kệ", "", 0, 0, False)
         other = Citation("Bài khác", "", 0, 0, False)

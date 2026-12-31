@@ -389,6 +389,61 @@ def preceding_gain(comparison, current, alternative):
     ) - 1
 
 
+COMPARISON_CUE = re.compile(r"\b(?:phân biệt|so sánh|đối chiếu)\b")
+EXPLANATION_CUE = re.compile(r"^lời giải(?: thích)?(?: rằng)? ", re.IGNORECASE)
+COMPLETE_COMPARISON_INSTRUCTION = (
+    "Does the candidate give the complete answer to the Vietnamese clue? When the clue asks to distinguish "
+    "two things or their outcomes, both sides must be stated and the requested outcomes or differences must be given. "
+    "Merely naming the topic, mentioning one side, or asserting that something exists is not sufficient."
+)
+EXPLANATION_COMPARISON_INSTRUCTION = (
+    "Does the second excerpt contribute the specific proposition sought by the Vietnamese clue, "
+    "with the first excerpt serving only as a lead-in? Answer yes only when the key predicate is stated "
+    "in the second excerpt. If the first excerpt already asserts that predicate, answer no."
+)
+
+
+def proposition_check(cue):
+    """Identify comparisons and explanations that need a complete statement."""
+    if COMPARISON_CUE.search(normalized(cue)):
+        return "comparison", cue
+    claim = EXPLANATION_CUE.sub("", cue)
+    if claim == cue:
+        return None, cue
+    # A locative phrase can identify the subject without stating the requested detail.
+    detail = re.split(r" (?:trong|ở) ", claim, maxsplit=1)[0]
+    return "explanation", detail if len(detail.split()) >= 3 else claim
+
+
+def comparison_prompts(cue, current, alternative):
+    return tuple(
+        (instruction, cue, text)
+        for instruction in (PROPOSITION_INSTRUCTION, COMPLETE_COMPARISON_INSTRUCTION)
+        for text in (current, alternative)
+    )
+
+
+def explanation_prompts(detail, current, documents):
+    anchor, full, masked = documents
+    return (
+        (EXPLANATION_COMPARISON_INSTRUCTION, detail, f"Bản ghi 1: {current}\nBản ghi 2: {anchor}"),
+        (EXPLANATION_COMPARISON_INSTRUCTION, detail, f"Bản ghi 1: {anchor}\nBản ghi 2: {current}"),
+        (PROPOSITION_INSTRUCTION, detail, current),
+        (PROPOSITION_INSTRUCTION, detail, anchor),
+        (PRECEDING_INSTRUCTIONS[1], detail, full),
+        (PRECEDING_INSTRUCTIONS[1], detail, masked),
+    )
+
+
+def proposition_gain(check, scores):
+    """Require support for the requested content as well as its role in the passage."""
+    if check == "comparison":
+        current, alternative, current_complete, alternative_complete = scores
+        return min(alternative - max(0, current), alternative_complete - max(0, current_complete)) - 1
+    forward, reverse, current, alternative, full, masked = scores
+    return min(forward - reverse - 1, alternative - current - 2, full, full - masked - 2)
+
+
 def verse_views(layout, scopes, positions, sources):
     """Describe each verse record and pair gloss lines only in a balanced printed block."""
     by_work = defaultdict(list)

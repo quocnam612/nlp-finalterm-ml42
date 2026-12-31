@@ -18,7 +18,8 @@ from long_thu_evidence import (
     CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain, evidence_views,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
-    preceding_comparison, preceding_documents, preceding_gain, speech_context, speech_gain, speech_role,
+    comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain,
+    proposition_check, proposition_gain, speech_context, speech_gain, speech_role,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
@@ -40,6 +41,7 @@ LAYOUT_PAGE_METHOD = "joint_context_qwen_layout_page_verified"
 LAYOUT_CONTRAST_METHOD = "joint_context_qwen_layout_contrast_verified"
 LAYOUT_RECOVERY_METHOD = "joint_context_qwen_layout_role_recovery"
 LAYOUT_PRECEDING_METHOD = "joint_context_qwen_layout_preceding_verified"
+LAYOUT_PROPOSITION_METHOD = "joint_context_qwen_layout_proposition_verified"
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -500,7 +502,7 @@ def ground_layout_evidence(linked, sources, views, anchor_ranks, support):
 
 
 def evaluate_layout_verification(
-    traces, views, sources, graph, labels, records, locators, rows, page_texts, checkpoint, evidence_ranks,
+    traces, views, sources, graph, labels, records, locators, rows, page_texts, checkpoint, evidence_ranks, lexical,
 ):
     """Check clause coverage, refine the record, and resolve selected cross-page evidence."""
     grounded = "joint_context_qwen_layout_grounded"
@@ -649,6 +651,7 @@ def evaluate_layout_verification(
 
     evaluate_role_recovery(traces, rows, sources, views, evidence_ranks, graph, labels, records, locators, checkpoint)
     evaluate_preceding_verification(traces, rows, sources, views, graph, labels, records, locators, checkpoint)
+    evaluate_propositions(traces, rows, sources, views, lexical, graph, labels, records, locators, checkpoint)
 
 
 def evaluate_role_recovery(traces, rows, sources, views, ranks, graph, labels, records, locators, checkpoint):
@@ -765,6 +768,74 @@ def evaluate_preceding_verification(traces, rows, sources, views, graph, labels,
             }
             best = max(gains, key=gains.get, default=selected)
             revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
+def evaluate_propositions(traces, rows, sources, views, lexical, graph, labels, records, locators, checkpoint):
+    """Recover complete comparisons and explicit explanations within the selected source and page."""
+    previous, method = LAYOUT_PRECEDING_METHOD, LAYOUT_PROPOSITION_METHOD
+    by_source_page = defaultdict(list)
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    for record, (citation, page) in sources.items():
+        if not views[record].role and not views[record].reference_paragraph:
+            by_source_page[citation.work, page].append(record)
+    checks, shortlists = {}, {}
+    for row in traces:
+        links = row["linked_records"].get(previous, {})
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = links.get(label)
+            if selected is None or views[selected].role or views[selected].reference_paragraph:
+                continue
+            check, detail = proposition_check(cue)
+            if check is None:
+                continue
+            citation, page = sources[selected]
+            view = views[selected]
+            if check == "comparison":
+                scores = lexical[cue]
+                ranked = sorted(
+                    (record for record in by_source_page[citation.work, page] if record in scores),
+                    key=scores.get, reverse=True,
+                )
+                candidates = [record for record in ranked if record not in (row["topic"], selected)][:8]
+            else:
+                candidates = [record for record, _ in view.continuation if record != row["topic"]]
+            shortlists[row["id"], label] = candidates
+            for record in candidates:
+                key = cue, selected, record
+                if key in checks:
+                    continue
+                if check == "comparison":
+                    examples = comparison_prompts(cue, view.text, views[record].text)
+                else:
+                    index = positions[record]
+                    documents = preceding_documents(views[record], record, rows[max(0, index - 8):index], sources)
+                    examples = explanation_prompts(detail, view.text, documents)
+                checks[key] = (check, examples)
+    gains = {}
+    if checks:
+        examples = chain.from_iterable(prompts for _, prompts in checks.values())
+        logits = iter(score_compatibility(examples, checkpoint, 32))
+        gains = {
+            key: proposition_gain(check, tuple(islice(logits, len(prompts))))
+            for key, (check, prompts) in checks.items()
+        }
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [
+            {**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]
+        ]
+        revised = []
+        for item in choices:
+            cue, selected = item["text"], item["record"]
+            candidates = shortlists.get((row["id"], item["label"]), ())
+            ranked = {record: gains[cue, selected, record] for record in candidates}
+            best = max(ranked, key=ranked.get, default=selected)
+            revised.append({**item, "record": best if ranked.get(best, 0) > 0 else selected})
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
@@ -1179,7 +1250,8 @@ def run(args):
 
     if args.llm and use_layout:
         evaluate_layout_verification(
-            traces, views, sources, graph, labels, records, locators, rows, page_texts, args.checkpoint, evidence_ranks,
+            traces, views, sources, graph, labels, records, locators, rows, page_texts, args.checkpoint,
+            evidence_ranks, lexical,
         )
 
     outcomes = {}
