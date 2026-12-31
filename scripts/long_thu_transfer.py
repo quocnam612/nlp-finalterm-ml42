@@ -15,7 +15,8 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
-    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, evidence_views, verify_anchor, verify_clauses,
+    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, evidence_views, ordered_details,
+    ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
@@ -33,6 +34,7 @@ TEST = Path("data/long-thu-test.tsv")
 TEST_LOCK = Path("data/long-thu-test-lock.json")
 ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
 LAYOUT_VERIFIED_METHOD = "joint_context_qwen_layout_anchor_verified"
+LAYOUT_PAGE_METHOD = "joint_context_qwen_layout_page_verified"
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -495,10 +497,10 @@ def ground_layout_evidence(linked, sources, views, anchor_ranks, support):
 def evaluate_layout_verification(
     traces, views, sources, graph, labels, records, locators, rows, page_texts, checkpoint,
 ):
-    """Verify clause coverage, then localize the evidence record within the chosen source and page."""
+    """Check clause coverage, refine the record, and resolve selected cross-page evidence."""
     grounded = "joint_context_qwen_layout_grounded"
     clauses = "joint_context_qwen_layout_clauses"
-    compound, anchor_pairs, shortlists = {}, {}, []
+    compound, anchor_pairs, ordered_pairs, shortlists = {}, {}, {}, []
     for row in traces:
         shortlist = {}
         shortlists.append(shortlist)
@@ -518,6 +520,11 @@ def evaluate_layout_verification(
                 anchor_pairs.update(dict.fromkeys((cue, item) for item in same_page))
             if parts := clue_clauses(cue):
                 compound.update({(cue, record): parts for record in candidates})
+                if (details := ordered_details(parts)) and any(abs(sources[item][1] - page) == 1 for item in candidates):
+                    ordered_pairs.update({
+                        (cue, item): details for item in candidates
+                        if not views[item].role and not views[item].reference_paragraph
+                    })
 
     def prompts(include_continuation):
         for (_, record), parts in compound.items():
@@ -536,9 +543,24 @@ def evaluate_layout_verification(
         (instruction, cue, document)
         for cue, record in anchor_pairs for instruction, document in checks[record]
     )
+    ordered_ids = {record for _, record in ordered_pairs}
+    ordered_checks = {
+        row["id"]: ordered_evidence_checks(
+            views[row["id"]], row["id"], rows[max(0, index - 9):index], sources,
+        )
+        for index, row in enumerate(rows) if row["id"] in ordered_ids
+    }
+
+    def ordered_prompts():
+        for (cue, record), details in ordered_pairs.items():
+            yield from ((instruction, cue, document) for instruction, document in ordered_checks[record])
+            yield from ((CLAUSE_INSTRUCTION, detail, views[record].text) for detail in details)
+
     support, clause_anchors, anchor_scores = defaultdict(dict), defaultdict(dict), defaultdict(dict)
+    ordered_scores = defaultdict(dict)
     if compound or anchor_pairs:
-        logits = iter(score_compatibility(chain(prompts(True), prompts(False), anchor_prompts), checkpoint, 32))
+        examples = chain(prompts(True), prompts(False), anchor_prompts, ordered_prompts())
+        logits = iter(score_compatibility(examples, checkpoint, 32))
         for (cue, record), parts in compound.items():
             support[cue][record] = tuple(islice(logits, len(parts)))
         for (cue, record), parts in compound.items():
@@ -546,8 +568,10 @@ def evaluate_layout_verification(
                 clause_anchors[cue][record] = tuple(islice(logits, len(parts)))
         for cue, record in anchor_pairs:
             anchor_scores[cue][record] = tuple(islice(logits, len(checks[record])))
+        for (cue, record), details in ordered_pairs.items():
+            ordered_scores[cue][record] = tuple(islice(logits, len(ordered_checks[record]) + len(details)))
     for row, shortlist in zip(traces, shortlists, strict=True):
-        for method in (clauses, LAYOUT_VERIFIED_METHOD):
+        for method in (clauses, LAYOUT_VERIFIED_METHOD, LAYOUT_PAGE_METHOD):
             row["methods"][method] = row["methods"][grounded]
             row["retrieved"][method] = row["retrieved"][grounded]
         if grounded not in row["linked_records"]:
@@ -565,6 +589,17 @@ def evaluate_layout_verification(
             verified.append({**item, "record": verify_anchor(candidates, anchor_scores.get(item["text"], {}))})
         save_layout_revision(
             row, clauses, LAYOUT_VERIFIED_METHOD, revised, verified, graph, labels, records, locators, sources,
+        )
+        pages_verified = []
+        for item in verified:
+            cue, selected = item["text"], item["record"]
+            candidates = row["retrieved"][LAYOUT_VERIFIED_METHOD][item["label"]]
+            record = prefer_aligned_verse(cue, selected, candidates, views, sources)
+            record = verify_ordered_page(record, candidates, ordered_scores.get(cue, {}), sources)
+            pages_verified.append({**item, "record": record})
+        save_layout_revision(
+            row, LAYOUT_VERIFIED_METHOD, LAYOUT_PAGE_METHOD, verified, pages_verified,
+            graph, labels, records, locators, sources,
         )
 
 

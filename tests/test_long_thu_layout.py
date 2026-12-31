@@ -2,7 +2,10 @@ import unittest
 from itertools import groupby
 
 from cv18_qa import normalized
-from long_thu_evidence import EvidenceView, anchor_checks, clue_clauses, evidence_views, verify_anchor, verify_clauses
+from long_thu_evidence import (
+    EvidenceView, anchor_checks, clue_clauses, evidence_views, ordered_details, ordered_evidence_checks,
+    prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
+)
 from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
 from long_thu_transfer import ground_layout_evidence, localize_layout_evidence
@@ -49,6 +52,30 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertEqual(verify_anchor(list(scores), scores), "lead")
         scores["answer"] = (0.5, 2.5, 5.5, 0.5)
         self.assertEqual(verify_anchor(list(scores), scores), "answer")
+
+    def test_ordered_page_verification_requires_context_and_endpoint_detail(self):
+        details = ordered_details(clue_clauses(
+            "lời đáp ngay sau lời mời của chủ nhà, xin nghỉ qua đêm ở sân trước",
+        ))
+        self.assertEqual(details, ["xin nghỉ qua đêm ở sân trước"])
+        source = Citation("Lời kể", "", 0, 0, False)
+        other = Citation("Lời kể khác", "", 0, 0, False)
+        sources = {
+            "current": (source, 1), "response": (source, 2), "lead": (source, 2), "elsewhere": (other, 2),
+        }
+        prior = [
+            record("elsewhere", "Một câu chuyện khác.", 1, other.work),
+            record("current", "Chủ nhà mời khách vào,", 1, source.work),
+            record("empty", "", 1, source.work),
+        ]
+        full, masked = ordered_evidence_checks(EvidenceView("xin nghỉ ở sân trước."), "response", prior, sources)
+        self.assertIn("Chủ nhà mời khách vào,", full[1])
+        self.assertNotIn("Một câu chuyện khác", full[1])
+        self.assertNotIn("xin nghỉ ở sân trước.", masked[1])
+        scores = {"current": (2, 0, 3), "lead": (6, 2, -1), "elsewhere": (8, 2, 4), "response": (6, 5, 2)}
+        self.assertEqual(verify_ordered_page("current", list(scores), scores, sources), "current")
+        scores["response"] = (6, 2, 2)
+        self.assertEqual(verify_ordered_page("current", list(scores), scores, sources), "response")
 
     def test_clause_split_keeps_two_readable_parts(self):
         self.assertEqual(
@@ -129,6 +156,14 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertEqual(views["verse"].gloss, ("Bóng cây rất rộng.",))
         self.assertEqual(views["intro"].role, "Lời dẫn trước bài")
         self.assertEqual(views["translation"].role, "Bản dịch")
+        candidates = ["translation", "verse"]
+        self.assertEqual(
+            prefer_aligned_verse("câu kệ tả bóng cây", "translation", candidates, views, sources), "verse",
+        )
+        self.assertEqual(
+            prefer_aligned_verse("bản dịch câu kệ tả bóng cây", "translation", candidates, views, sources),
+            "translation",
+        )
 
     def test_story_credit_does_not_attach_to_neighboring_text(self):
         heading = "CHUYỆN NGƯỜI ĐÁNH CÁ"

@@ -12,6 +12,9 @@ from long_thu_sources import paragraph_location
 
 SENTENCE_END = tuple(".!?…;。！？")
 CLAUSE_BOUNDARY = re.compile(r"[,;]|\s+(?:và|với|mà|nhưng)\s+")
+ORIGINAL_VERSE_CUE = re.compile(r"\b(?:(?:câu|dòng|vế) kệ|nguyên văn|bản gốc)\b")
+TRANSLATED_VERSE_CUE = re.compile(r"\b(?:bản dịch|lời dịch|dịch nghĩa|dịch kệ)\b")
+ORDERED_CUE = re.compile(r"\b(?:nối tiếp|tiếp nối|ngay sau|theo sau|sau (?:khi|lời|đoạn))\b")
 CLAUSE_INSTRUCTION = (
     "Xác định đoạn văn có nêu rõ nội dung gợi ý không. "
     "Đối chiếu sự việc và đối tượng, đồng thời nhận cách nói đồng nghĩa trong văn cổ."
@@ -28,6 +31,11 @@ PREFIX_INSTRUCTION = (
     "Đối chiếu gợi ý với riêng bản ghi được đánh dấu. Dùng đoạn in chỉ để hiểu từ thay thế và tình huống. "
     "Bản ghi phải chứa chi tiết chính của gợi ý, kể cả khi gợi ý mô tả một ví dụ, lời giải hay câu hỏi."
 )
+ORDERED_EVIDENCE_INSTRUCTION = (
+    "Đối chiếu gợi ý với bản ghi được đánh dấu trong dòng văn bản. "
+    "Nếu gợi ý chỉ việc xảy ra sau một lời nói hay sự việc khác thì cần đúng cả thứ tự. "
+    "Chọn bản ghi chứa chi tiết chính, kể cả khi đó là vế tiếp theo của câu."
+)
 
 
 @dataclass(frozen=True)
@@ -43,6 +51,13 @@ def clue_clauses(cue):
     """Keep only clues with at least two independently readable parts."""
     parts = [part.strip() for part in CLAUSE_BOUNDARY.split(cue)]
     return parts if len(parts) >= 2 and all(len(part.split()) >= 4 for part in parts) else []
+
+
+def ordered_details(parts):
+    """Separate a preceding-event cue from the details requested at the endpoint."""
+    if parts and ORDERED_CUE.search(normalized(parts[0])):
+        return parts[1:]
+    return []
 
 
 def clause_document(view, *, include_continuation=True):
@@ -128,6 +143,63 @@ def verify_anchor(candidates, scores):
             prefix - max(0, selected_prefix, masked),
         )
         if gain > best_gain:
+            best, best_gain = record, gain
+    return best
+
+
+def prefer_aligned_verse(cue, selected, candidates, views, sources):
+    """Resolve a request for a verse to the original when its translation is aligned."""
+    view = views[selected]
+    cue = normalized(cue)
+    if view.role != "Bản dịch" or not ORIGINAL_VERSE_CUE.search(cue) or TRANSLATED_VERSE_CUE.search(cue):
+        return selected
+    citation, page = sources[selected]
+    translation = normalized(view.text)
+    if not translation:
+        return selected
+    originals = [
+        record for record in candidates
+        if sources[record][0].work == citation.work and sources[record][1] != page
+        and f" {translation} " in f" {normalized(' '.join(views[record].gloss))} "
+    ]
+    return originals[0] if len(originals) == 1 else selected
+
+
+def ordered_evidence_checks(view, record, preceding, sources):
+    """Check the endpoint with the preceding text from the same source."""
+    citation, page = sources[record]
+    earlier = []
+    for prior in reversed(preceding):
+        if not prior["viet"].strip():
+            continue
+        other = sources.get(prior["id"])
+        if other is None or other[0].work != citation.work or other[1] not in (page - 1, page):
+            break
+        earlier.append(prior["viet"])
+        if len(earlier) == 6:
+            break
+    lead = " ".join(reversed(earlier))[-850:]
+    context = f"Phần văn bản đứng trước: {lead}\nBản ghi cần đối chiếu: "
+    return (
+        (ORDERED_EVIDENCE_INSTRUCTION, context + view.text),
+        (ORDERED_EVIDENCE_INSTRUCTION, context + "[đã ẩn]"),
+    )
+
+
+def verify_ordered_page(selected, candidates, scores, sources):
+    """Move to an adjacent page if the new record supports the detail in sequence."""
+    if selected not in scores:
+        return selected
+    selected_source, page = sources[selected]
+    selected_full = scores[selected][0]
+    best, best_gain = selected, 2
+    for record in candidates:
+        citation, other_page = sources[record]
+        if record not in scores or citation.work != selected_source.work or abs(page - other_page) != 1:
+            continue
+        full, masked, *details = scores[record]
+        gain = full - max(0, masked, selected_full)
+        if details and gain > best_gain and all(score > 0 for score in details):
             best, best_gain = record, gain
     return best
 

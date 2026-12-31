@@ -17,7 +17,7 @@ from long_thu_independent import (
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import LOCAL_REFERENCE_MODES, read_page_texts
 from long_thu_transfer import (
-    BOOK, DEVELOPMENT, LAYOUT_VERIFIED_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
+    BOOK, DEVELOPMENT, LAYOUT_PAGE_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
     run, sha256, validate_test_lock,
 )
 
@@ -127,7 +127,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        suffix += "-anchor-verified"
+        suffix += "-page-verified"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     if args.question_wording == "natural":
@@ -156,7 +156,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        method = LAYOUT_VERIFIED_METHOD
+        method = LAYOUT_PAGE_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works

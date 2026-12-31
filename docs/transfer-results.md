@@ -385,6 +385,19 @@ Các lượt kiểm tra hồi quy dùng cấu hình `layout`, cùng checkpoint v
 
 Cấu hình `scoped` đã công bố ở phần kiểm tra đoạn mở đầu đạt 12/12 trên bộ 12 câu. Kết quả đối chứng TF–IDF trên 32 câu trùng với lượt trước.
 
+### Đối chiếu bằng chứng qua trang trên bộ 20 câu
+
+Hai đoạn đúng đã có trong danh sách năm ứng viên. Khi gợi ý hỏi một câu kệ, pipeline đối chiếu bản dịch với các dòng đã căn hàng theo bố cục in và trả về trang nguyên văn nếu ghép được duy nhất một bản ghi. Gợi ý yêu cầu bản dịch vẫn dùng trang của bản dịch. Với gợi ý mô tả một sự việc tiếp theo, Qwen chấm thứ tự bằng văn bản đứng trước trong cùng nguồn, rồi chấm riêng chi tiết cần có trong bản ghi đích. So sánh với phiên bản che bản ghi giúp kiểm tra mức hỗ trợ do bản ghi đóng góp. Bước này chỉ xét trang liền kề đã có trong danh sách ứng viên cùng nguồn. [Mã xác minh](../scripts/long_thu_evidence.py)
+
+| Câu | Trang trước | Trang sau | Bằng chứng đã chọn |
+| --- | ---: | ---: | --- |
+| `long-thu-unseen-04-A` | 80 | 79 | Vế nguyên văn của kệ Duy Ngạn về bàn tay từ bi |
+| `long-thu-unseen-08-B` | 102 | 103 | Lời nguyện độ những sinh mạng đã sát hại trong mục Khuyến ngư giả |
+
+Lượt chấm lại đúng phương án và trang ở 20/20 câu, tăng từ 18/20. Điểm khớp đường dẫn tăng từ 16/20 lên 18/20, gồm 9/10 câu nối qua trang. Hai câu còn lệch bản ghi cùng trang là `long-thu-unseen-01-B` (97) và `long-thu-unseen-06-A` (53). Lượt chạy dùng cùng checkpoint, câu hỏi và nhãn đã khóa, sau khi phân tích lỗi trên chính bộ 20 câu. [Chú giải](../data/long-thu-unseen.tsv)
+
+Các dự đoán trên bốn bộ hồi quy trùng với cấu hình xác minh bản ghi. Điểm khớp đường dẫn lần lượt là 32/32, 14/14, 16/16 và 8/12. Kết quả kiểm toán nguồn trên bộ 12 câu cũng trùng với lượt trước.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -457,6 +470,8 @@ Bộ 20 câu lưu lượt Qwen theo mẫu cũ tại `runs/long-thu-unseen-docume
 Các lượt `layout` trước kiểm tra bằng chứng lưu ở `runs/long-thu-unseen-layout-natural/`, `runs/long-thu-fresh-layout/` và `runs/long-thu-generalization-layout/`. Lượt mới lưu ở `runs/long-thu-unseen-layout-grounded-natural/`, `runs/long-thu-fresh-layout-grounded/`, `runs/long-thu-generalization-layout-grounded/` và `runs/long-thu-independent-layout-grounded/`. Mỗi lượt mới ghi cả kết quả trước và sau khi xác minh bản ghi. Chạy kiểm thử bằng `PYTHONPATH=scripts uv run --locked python -m unittest discover -s tests`.
 
 Lượt đầu trên bộ 32 câu lưu ở `runs/long-thu-broad-e02f585-frozen/`. Lượt kiểm tra từng vế lưu ở `runs/long-thu-broad-layout-clauses-natural/` và đối chứng CPU ở `runs/long-thu-broad-layout-natural-cpu/`. Lượt xác minh bản ghi dùng hậu tố `-layout-anchor-verified`, kèm `-natural` trên hai bộ 20 và 32 câu. Mỗi lượt lưu cả điểm của `joint_context_qwen_layout_clauses` và `joint_context_qwen_layout_anchor_verified`.
+
+Lượt đối chiếu qua trang trên bộ 20 câu nằm ở `runs/long-thu-unseen-layout-page-verified-natural/`. Chỉ số `joint_context_qwen_layout_page_verified` ghi kết quả sau bước này, bên cạnh chỉ số của bước xác minh bản ghi.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
