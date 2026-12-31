@@ -428,6 +428,43 @@ Qwen chọn đúng phương án ở 49/50 câu, có đúng bản ghi trong năm 
 
 Ba câu cuối thiếu bản ghi chuẩn trong năm ứng viên cuối. Đồ thị có đủ cạnh kiểm chứng cho cả 50 câu khi được cấp bản ghi đúng. Kết quả giữ theo nhãn đã khóa, kể cả khi một đoạn khác mang ý gần nghĩa.
 
+### Truy xuất lại theo loại lời dẫn
+
+Trong hai câu về sám hối và lời cổ, bản ghi chuẩn từng có trong danh sách xếp hạng bản ghi chính xác. Cửa sổ ngữ cảnh và bước xác minh chung lại ưu tiên đoạn bàn cùng chủ đề, khiến bản ghi chuẩn rơi khỏi danh sách cuối. Bước mới đọc loại lời nói trong gợi ý và tìm lại bản ghi có dấu hiệu phù hợp trong cùng mục và trang. Qwen kiểm tra cả nội dung riêng của bản ghi lẫn bản ghi được đánh dấu cùng ngữ cảnh. Dấu hiệu xuất hiện trong một vế mở đầu chưa kết thúc cũng được xét khi văn bản bị tách thành nhiều bản ghi. [Mã xác minh](../scripts/long_thu_evidence.py)
+
+Chấm lại bộ 50 câu với cùng Qwen3-Reranker-0.6B, số đường dẫn đúng tăng từ 46 lên 48 và số bản ghi chuẩn trong năm ứng viên tăng từ 47 lên 49. Hệ thống giữ đủ 46 câu đã đúng và sửa 22-A và 22-B. Điểm phương án và trang giữ ở 48/50. Hai lỗi còn lại là chọn lời bình gần nghĩa ở trang 115 và gán đoạn nói về sát sinh cho nhầm mục.
+
+Hai bộ hồi quy 20 và 32 câu giữ nguyên mọi dự đoán, với 20/20 và 32/32 đường dẫn. Bộ kiểm thử mã đạt 16/16.
+
+### Đánh giá trên bộ 64 câu
+
+Bộ mới có 32 cặp đối chứng A/B từ 35 trang và 25 đơn vị nguồn, trong đó 16 nguồn chưa có trong chú giải trước. Có 20 câu văn xuôi, 20 câu chuyện, 12 câu trích dẫn hay dẫn chiếu và 12 câu về kệ. Có 31 câu nối qua trang và 33 câu cùng trang. Các bản ghi chủ đề và đáp án cùng đoạn in chứa trích đoạn tách khỏi chú giải trước. Có ba trang hoàn toàn mới và mỗi câu có ít nhất một đoạn ở trang đã chú giải. Năm dấu ghi nguồn được dùng lại để nhận diện những đơn vị nguồn đã biết. [Chú giải](../data/long-thu-diverse-64.tsv) · [Manifest](../data/long-thu-diverse-64-lock.json)
+
+Mã chạy và chú giải được khóa tại commit `a450102` trước lượt chấm đầu. Mỗi cặp trình bày cùng hai gợi ý nhưng đổi đoạn chủ đề, sao cho một câu có đáp án A và câu kia có đáp án B. Ba cạnh bằng chứng nối đoạn chủ đề với nguồn, bản ghi đích và trang PDF.
+
+| Cấu hình | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: |
+| TF–IDF theo bản ghi | 55/64 | 47/64 |
+| TF–IDF có ngữ cảnh | 58/64 | 24/64 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 60/64 | 45/64 |
+| Qwen xác minh bản ghi | **60/64** | **57/64** |
+| Cấp đúng mã ứng viên, dùng cạnh tự trích | 64/64 | 64/64 |
+
+Điểm đường dẫn là 17/20 ở văn xuôi, 19/20 ở truyện, 11/12 ở trích dẫn và 10/12 ở kệ. Nhóm nối qua trang khớp 28/31 đường dẫn và nhóm cùng trang khớp 29/33. Đối chứng được cấp sẵn trang ứng viên trả đúng 33 câu cùng trang và từ chối cả 31 câu nối qua trang. Bước truy xuất lại theo loại lời dẫn giữ nguyên dự đoán trên bộ 64 câu. Mức tăng hai đường dẫn của riêng bước này được đo ở lượt chấm lại bộ 50 câu.
+
+Qwen có bản ghi chuẩn trong năm ứng viên cuối ở 61/64 câu. Bốn lỗi còn bản ghi chuẩn trong danh sách gồm chọn nhầm trang, nhầm vế kệ hoặc nhầm lời dẫn thành nội dung kệ. Chẳng hạn, câu 13-B hỏi vế kệ nhắc niệm A Di Đà sau khi nói đến tu phước và huệ. Hệ thống đặt đúng trang 136 nhưng chọn bản ghi mở đầu của bài. Khi cấp đúng mã bản ghi, đồ thị đủ cạnh cho cả 64 câu.
+
+**Ví dụ từ dự đoán `long-thu-diverse-64-12-A`.** Đầu vào là đoạn “Xem như trong truyện ông Phòng Chữ…” ở trang 56. Câu hỏi yêu cầu chọn đoạn có cùng nguồn và trả trang PDF.
+
+- A. Cảnh người bất tỉnh, hồn xuống âm phủ gặp người cai quản cõi chết.
+- B. Cảnh vừa niệm Phật một tiếng thì ốc sò hóa thành chim bay đi.
+
+Hệ thống trả **A, trang 80**. Đoạn dẫn ở trang 56 cho biết nguồn là *truyện ông Phòng Chữ*. Cạnh trích dẫn nối nguồn này với bản ghi mở đầu “Ông Phòng Chữ chết giấc, hồn xuống dưới Âm phủ ra mắt vua Diêm La”, và cạnh cuối trả vị trí PDF. Gợi ý B thuộc mục *Thiệu An Phủ niệm Phật thoát nạn* ở trang 122.
+
+### Đối chiếu yêu cầu cuối kỳ
+
+Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -488,6 +525,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset broad --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset extended-50 --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset diverse-64 --llm
 uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
   --attribution layout --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
@@ -506,6 +545,8 @@ Lượt đầu trên bộ 32 câu lưu ở `runs/long-thu-broad-e02f585-frozen/`
 Lượt đối chiếu qua trang trên bộ 20 câu nằm ở `runs/long-thu-unseen-layout-page-verified-natural/`. Chỉ số `joint_context_qwen_layout_page_verified` ghi kết quả sau bước này, bên cạnh chỉ số của bước xác minh bản ghi.
 
 Các lượt có bước phân biệt bản ghi dùng hậu tố `-layout-contrast-verified`. Kết quả đầu tiên của bộ 50 câu nằm ở `runs/long-thu-extended-50-layout-contrast-verified-natural/`.
+
+Các lượt truy xuất lại theo loại lời dẫn dùng hậu tố `-layout-role-recovery`, kèm `-natural` cho bộ 64 câu. Chỉ số `joint_context_qwen_layout_role_recovery` ghi kết quả sau bước mới.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
