@@ -5,7 +5,7 @@ from unittest.mock import patch
 from cv18_qa import normalized
 from long_thu_evidence import (
     EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, discourse_checks, discourse_gain,
-    evidence_views, ordered_details, ordered_evidence_checks,
+    endpoint_clue, endpoint_gain, evidence_views, ordered_details, ordered_evidence_checks,
     preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
     verify_anchor, verify_clauses, verify_ordered_page,
@@ -33,6 +33,24 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_endpoint_context_must_add_evidence_beyond_the_lead_in(self):
+        cue = "vế nêu kết quả, sau khi nhắc việc chuẩn bị"
+        clue = endpoint_clue(cue)
+        self.assertEqual(clue, ("vế nêu kết quả, sau khi nhắc việc chuẩn bị", "việc chuẩn bị"))
+        old = (4, 2, 1, 2, 1, 1)
+        scope = {"same_page": True, "consecutive": False}
+        self.assertLessEqual(endpoint_gain(cue, "lời dẫn", "câu khác", old, (-3, 6, 0, 0, 0, 4), **scope), 0)
+        self.assertLessEqual(endpoint_gain(cue, "lời dẫn", "câu khác", old, (2, 6, 5, 0, 0, 4), **scope), 0)
+        self.assertGreater(endpoint_gain(cue, "lời dẫn", "câu kết", old, (2, 6, 1, 0, 0, 4), **scope), 0)
+
+    def test_endpoint_keeps_a_record_supported_in_context_against_an_isolated_match(self):
+        cue = "vế nêu kết quả"
+        old = (3, 6, 1, 3, None, 5)
+        alternative = (5, 4, 1, 4, None, 4)
+        self.assertLessEqual(endpoint_gain(
+            cue, "câu kết", "lời dẫn", old, alternative, same_page=True, consecutive=True,
+        ), 0)
+
     def test_ordered_prose_clue_checks_the_claim_and_its_lead_in_separately(self):
         cue = "lời mô tả sân sau mát quanh năm, sau khi nhắc đến sân trước có nắng gắt"
         current, alternative = "Ở sân trước nắng gắt.", "Sân sau luôn mát mẻ."

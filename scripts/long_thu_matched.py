@@ -23,8 +23,8 @@ from long_thu_sources import read_page_texts
 from long_thu_transfer import (
     ATTRIBUTION_LOCK,
     BOOK,
-    LAYOUT_CANDIDATE_METHOD,
     LAYOUT_DISCOURSE_METHOD,
+    LAYOUT_ENDPOINT_METHOD,
     PDF,
     TEST_LOCK,
     corpus_rows,
@@ -54,7 +54,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local Qwen snapshot to check against the locked model")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-matched-32-discourse-verified"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-matched-32-endpoint-verified"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -75,7 +75,7 @@ def main():
         annotations, records, read_page_texts(args.page_text, PDF), EARLIER, shared_pages=True,
     )
     metrics, rows = run(args)
-    method = LAYOUT_DISCOURSE_METHOD
+    method = LAYOUT_ENDPOINT_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-matched-32-", 1)
         topic, *candidates = row["pdf_evidence"]
@@ -87,7 +87,7 @@ def main():
         split="matched-32",
         primary_method=method,
         frozen_pipeline_commit=PIPELINE_COMMIT,
-        baseline_method=LAYOUT_CANDIDATE_METHOD,
+        baseline_method=LAYOUT_DISCOURSE_METHOD,
         evidence_pages=evidence_pages,
         cited_works=len({row["work"] for row in annotations}),
         new_works=len({row["work"] for row in annotations} - earlier_works),

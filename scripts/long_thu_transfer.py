@@ -16,7 +16,7 @@ from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
     CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
-    discourse_checks, discourse_gain, evidence_views,
+    discourse_checks, discourse_gain, endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
     comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain,
@@ -45,6 +45,7 @@ LAYOUT_PRECEDING_METHOD = "joint_context_qwen_layout_preceding_verified"
 LAYOUT_PROPOSITION_METHOD = "joint_context_qwen_layout_proposition_verified"
 LAYOUT_CANDIDATE_METHOD = "joint_context_qwen_layout_candidate_recovery"
 LAYOUT_DISCOURSE_METHOD = "joint_context_qwen_layout_discourse_verified"
+LAYOUT_ENDPOINT_METHOD = "joint_context_qwen_layout_endpoint_verified"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
     "The passage may use older spellings, classical Buddhist terms, or Sino-Vietnamese equivalents of modern words."
@@ -1001,6 +1002,84 @@ def evaluate_discourse_evidence(traces, rows, sources, views, graph, labels, rec
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
+def evaluate_record_endpoints(traces, rows, sources, views, graph, labels, records, locators, checkpoint):
+    """Recover the prose record that contributes the specific detail within the chosen work."""
+    previous, method = LAYOUT_DISCOURSE_METHOD, LAYOUT_ENDPOINT_METHOD
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    prompts, pools = {}, {}
+    for row in traces:
+        linked = row["linked_records"].get(previous, {})
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = linked.get(label)
+            clue = endpoint_clue(cue)
+            if selected is None or clue is None or sources[selected][0].kind != "layout_section":
+                continue
+            if views[selected].role or views[selected].reference_paragraph:
+                continue
+            source, page = sources[selected]
+            index = positions[selected]
+            # Include neighbors even when their phrasing missed the original lexical cutoff.
+            candidates = dict.fromkeys(chain(
+                (item["id"] for item in rows[max(0, index - 2):index + 3]),
+                row["retrieved"][previous][label],
+                row["retrieved"]["joint_context_qwen_layout_evidence"][label],
+            ))
+            pool = []
+            for candidate in candidates:
+                if candidate in (row["topic"], selected) or candidate not in sources:
+                    continue
+                citation, candidate_page = sources[candidate]
+                view = views[candidate]
+                if (
+                    citation.work == source.work and abs(candidate_page - page) <= 1
+                    and not view.role and not view.reference_paragraph
+                ):
+                    pool.append(candidate)
+            if not pool:
+                continue
+            pools[row["id"], label] = pool
+            for record in (selected, *pool):
+                if (cue, record) in prompts:
+                    continue
+                record_index = positions[record]
+                document = sources[record]
+                prefix = ""
+                if record_index:
+                    earlier = rows[record_index - 1]
+                    prior = sources.get(earlier["id"])
+                    if prior and prior[0].work == document[0].work and prior[1] in (document[1] - 1, document[1]):
+                        prefix = earlier["viet"][-450:]
+                prompts[cue, record] = endpoint_prompts(cue, clue, views[record].text, prefix)
+
+    support = {}
+    if prompts:
+        examples = (prompt for checks in prompts.values() for prompt in checks if prompt is not None)
+        logits = iter(score_compatibility(examples, checkpoint, 32))
+        support = {key: tuple(next(logits) if prompt is not None else None for prompt in checks)
+                   for key, checks in prompts.items()}
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [{**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]]
+        revised = []
+        for item in choices:
+            cue, selected = item["text"], item["record"]
+            gains = {
+                candidate: endpoint_gain(
+                    cue, views[selected].text, views[candidate].text, support[cue, selected], support[cue, candidate],
+                    same_page=sources[candidate][1] == sources[selected][1],
+                    consecutive=abs(positions[candidate] - positions[selected]) == 1,
+                )
+                for candidate in pools.get((row["id"], item["label"]), ())
+            }
+            best = max(gains, key=gains.get, default=selected)
+            revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1398,6 +1477,7 @@ def run(args):
         )
         recover_section_candidates(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
         evaluate_discourse_evidence(traces, rows, sources, views, graph, labels, records, locators, args.checkpoint)
+        evaluate_record_endpoints(traces, rows, sources, views, graph, labels, records, locators, args.checkpoint)
 
     outcomes = {}
     for method in traces[0]["methods"]:

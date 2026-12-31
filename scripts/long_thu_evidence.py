@@ -482,6 +482,94 @@ def discourse_gain(check, scores):
     return min(current, earlier, current_role, earlier_role, earlier + 2 - current, earlier_role + 2 - current_role)
 
 
+PROSE_ENDPOINT_CUE = re.compile(r"^(?:vế|lời giải(?: thích)?)\b", re.IGNORECASE)
+ENDPOINT_BACKGROUND = re.compile(
+    r"(?:[,;]?\s+)(?:tiếp (?:ngay )?sau|ngay sau|sau khi|trước khi|sau (?:lời|đoạn|vế))\b",
+    re.IGNORECASE,
+)
+PRINTED_ORDER_CUE = re.compile(r"[,;]\s*(?:tiếp (?:ngay )?sau|ngay sau|sau khi (?:nói|nêu|nhắc))\s+", re.IGNORECASE)
+TRANSLATION_REQUEST = re.compile(r"\b(?:giải|dịch)\b.*\bsang tiếng việt\b")
+GLOSS_PREFIX = re.compile(r"^\s*(?:nghĩa là|dịch nghĩa|dịch là|có nghĩa là)\b", re.IGNORECASE)
+IMPOSSIBILITY_CUE = re.compile(r"\b(?:chưa từng xảy ra|không (?:bao giờ|thể) xảy ra)\b")
+IMPOSSIBILITY_RECORD = re.compile(r"\b(?:chưa (?:có khi nào|từng)|không (?:bao giờ|thể nào|hề))\b")
+ENDPOINT_INSTRUCTION = (
+    "Does the highlighted record contain the specific assertion asked for by the Vietnamese query? "
+    "Distinguish the specific result, direction, qualification or example asked about from its setup or consequences. "
+    "Accept older Vietnamese paraphrases."
+)
+ENDPOINT_CONTEXT_INSTRUCTION = (
+    "Does the highlighted record itself express the core requested detail? Only use the preceding words "
+    "to resolve references or connect the clause. Verify the requested claim, including its direction, negation or contrast."
+)
+ENDPOINT_CONFIRMATION = (
+    "Does the marked Vietnamese record itself supply the precise information asked for? "
+    "The text before the record is provided to resolve what the record refers to. "
+    "Do not count facts available only in that earlier text. Pay attention to negation and which way a relation goes."
+)
+ENDPOINT_DETAIL_INSTRUCTION = (
+    "Đoạn cần tìm có chứa chính lời giải nghĩa, mệnh đề hoặc kết quả được diễn đạt lại trong gợi ý không? "
+    "Chấp nhận văn cổ. Chọn đúng ý chính, không dựa vào các phần dẫn chuyện."
+)
+
+
+def endpoint_clue(cue):
+    """Separate the proposition sought from context supplied for locating the clause."""
+    if not PROSE_ENDPOINT_CUE.match(cue):
+        return None
+    main = ENDPOINT_BACKGROUND.split(cue, maxsplit=1)[0]
+    order = PRINTED_ORDER_CUE.split(cue, maxsplit=1)
+    return (main if len(main.split()) >= 5 else cue), (order[1] if len(order) == 2 else "")
+
+
+def endpoint_prompts(cue, clue, anchor, prefix):
+    main, earlier = clue
+    marked = f"Phần trước: {prefix}\nBản ghi: "
+    detail = (
+        "đoạn diễn giải hoặc dịch nghĩa tên gọi bằng tiếng Việt, có thể bắt đầu bằng Nghĩa là"
+        if TRANSLATION_REQUEST.search(normalized(cue)) else main
+    )
+    return (
+        (ENDPOINT_INSTRUCTION, main, anchor),
+        (ENDPOINT_CONTEXT_INSTRUCTION, cue, marked + anchor),
+        (ENDPOINT_CONTEXT_INSTRUCTION, cue, marked + "[đã ẩn]"),
+        (ENDPOINT_DETAIL_INSTRUCTION, detail, anchor),
+        (CLAUSE_INSTRUCTION, earlier, prefix or "[không có]") if earlier else None,
+        (ENDPOINT_CONFIRMATION, main, f"Phần trước: {prefix}\nBản ghi cần đối chiếu: {anchor}"),
+    )
+
+
+def endpoint_gain(cue, current, candidate, old_support, support, *, same_page, consecutive):
+    """Accept direct support or a contextual gain traceable to the marked record."""
+    old_direct, old_full, _, old_detail, old_order, old_confirmation = old_support
+    direct, full, masked, detail, order, confirmation = support
+    contextual = min(
+        direct + 2, full - max(0, old_full) - (0.9 if consecutive else 1.8), full - masked - 1.5,
+    )
+    focused = min(
+        direct - max(0, old_direct) - (1.25 if consecutive else 1.75), full - old_full + 1,
+    ) if same_page else 0
+    confirmed = (
+        min(direct + 2, full, full - masked - 2, confirmation - max(0, old_confirmation) - 1.5)
+        if same_page and consecutive and old_full < 0 else 0
+    )
+    ordered = (
+        min(direct - 0.5, order + 1, order - old_order - 1.5)
+        if order is not None and consecutive else 0
+    )
+    cue = normalized(cue)
+    translation = (
+        min(detail, detail - max(0, old_detail) - 1)
+        if consecutive and TRANSLATION_REQUEST.search(cue) and GLOSS_PREFIX.match(candidate)
+        and not GLOSS_PREFIX.match(current) else 0
+    )
+    negative = (
+        detail - 0.5
+        if IMPOSSIBILITY_CUE.search(cue) and IMPOSSIBILITY_RECORD.search(normalized(candidate))
+        and not IMPOSSIBILITY_RECORD.search(normalized(current)) else 0
+    )
+    return max(contextual, focused, confirmed, ordered, translation, negative)
+
+
 def verse_views(layout, scopes, positions, sources):
     """Describe each verse record and pair gloss lines only in a balanced printed block."""
     by_work = defaultdict(list)
