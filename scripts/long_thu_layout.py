@@ -12,6 +12,7 @@ from long_thu_sources import Citation
 LAYOUT_MODE = "layout"
 LAYOUT_KINDS = {"layout_section", "layout_verse", "layout_story"}
 SECTION_NUMBER = re.compile(r"^\s*\d{1,2}\s*[.)]\s*")
+TRANSLATION_LABELS = {"nghĩa là", "dịch nghĩa", "dịch là"}
 VERSE_LEAD = re.compile(
     r"\b(?:bài kệ(?: (?:niệm|tụng|đọc) (?:một|\d+) biến)? (?:như (?:vầy|sau)|nói|rằng)"
     r"|kệ rằng|làm bài (?:thi|thơ)(?: \w+){0,8}? như (?:vầy|sau))\b"
@@ -36,6 +37,7 @@ class Scope:
     start: int
     end: int
     source: Citation
+    verse_start: int | None = None
 
 
 class DocumentLayout:
@@ -75,6 +77,9 @@ class DocumentLayout:
 
     def centered(self, line):
         return line.left - self.margins[line.page] >= 60 and len(line.text.split()) <= 18
+
+    def line_at(self, offset):
+        return bisect_right(self.starts, offset) - 1
 
 
 def uppercase_heading(text):
@@ -153,30 +158,34 @@ def verse_scopes(layout, located, sections, inherited):
             if parallel:
                 if (line.page, line.paragraph) != (first.page, first.paragraph):
                     break
-            elif line.page > layout.lines[stop - 1].page + 1 or not layout.centered(line):
+            elif line.page > layout.lines[stop - 1].page + 1 or not (
+                layout.centered(line) or normalized(line.text) in TRANSLATION_LABELS
+            ):
                 break
             stop += 1
         if stop - first_index < 2:
             continue
         record = row["id"]
         work = by_intro.get(record, f"Bài {first.text.strip(' ,.!?')} [tr. {first.page}]")
-        marker_line = bisect_right(layout.starts, start + marker.start()) - 1
+        marker_line = layout.line_at(start + marker.start())
         yield Scope(
             start, layout.starts[stop],
             Citation(
                 work, marker[0], 0, 0, False, kind="layout_verse",
                 antecedent=record, antecedent_page=layout.lines[marker_line].page,
             ),
+            first_index,
         )
 
 
-def link_layout_sources(rows, pages, inherited):
+def index_layout_sources(rows, pages, inherited):
     """Index named units, with specific quotations taking precedence over containment."""
     layout = DocumentLayout(pages)
     located = [(row, span) for row in rows if (span := layout.locate(row)) is not None]
     sections = section_scopes(layout, rows)
     starts = [section.start for section in sections]
-    nested = list(verse_scopes(layout, located, sections, inherited))
+    verses = list(verse_scopes(layout, located, sections, inherited))
+    nested = list(verses)
     for row, (start, end) in located:
         if not (marker := STORY_CREDIT.search(row["viet"])):
             continue
@@ -214,7 +223,7 @@ def link_layout_sources(rows, pages, inherited):
         else:
             continue
         sources[record] = scope.source, pages[0]
-    return sources
+    return sources, layout, dict((row["id"], span) for row, span in located), verses
 
 
 def matches_annotated_source(citation, evidence):

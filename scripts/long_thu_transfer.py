@@ -8,13 +8,14 @@ import random
 import re
 import unicodedata
 from collections import defaultdict
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 
 from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribution
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
-from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, link_layout_sources, matches_annotated_source
+from long_thu_evidence import evidence_views
+from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
     ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, paragraph_location,
     read_page_texts,
@@ -40,6 +41,11 @@ FOCUSED_PASSAGES = {
     *LAYOUT_KINDS,
 }
 REFERENCE_PASSAGES = {"reference", "internal_reference", "story_opening", "formula_reference"}
+REFERENCE_PARAGRAPH_INSTRUCTION = (
+    "Một bạn đọc diễn đạt lại nội dung bằng tiếng Việt hiện đại. "
+    "Hãy tìm đoạn văn gốc trong sách cổ mà bạn đó đang diễn giải. "
+    "Ưu tiên đúng nội dung nhận xét cụ thể, kể cả khi đoạn gốc dùng từ cổ hoặc diễn đạt gián tiếp."
+)
 OPENING_CUE = re.compile(
     r"\b(?:mở đầu|phần đầu (?:của )?(?:câu chuyện|lời kể|đoạn trích)"
     r"|(?:câu chuyện|lời kể|đoạn trích) (?:bắt đầu|khởi đầu))\b"
@@ -96,6 +102,7 @@ def test_inputs(corpus, pdf):
         Path("scripts/cv18_qa.py"), Path("scripts/cv18_shortcuts.py"),
         Path("scripts/cv18_experiment.py"), Path("scripts/pq_experiment.py"), Path("scripts/long_thu_sources.py"),
         Path("scripts/long_thu_layout.py"),
+        Path("scripts/long_thu_evidence.py"),
     )
     return {
         "corpus_sha256": sha256(corpus), "pdf_sha256": sha256(pdf), "model_revision": MODEL_REVISION,
@@ -338,7 +345,7 @@ def contextual_scores(windows, cues, checkpoint):
     return lexical, combined, context_support, citation_support
 
 
-def layout_rerank(windows, questions, lexical, anchor_lexical, records, titles, checkpoint):
+def layout_rerank(windows, questions, lexical, anchor_lexical, records, titles, views, checkpoint):
     """Rank source candidates in context, then score the text of their evidence records."""
     topic_works = defaultdict(set)
     by_work = defaultdict(list)
@@ -377,6 +384,29 @@ def layout_rerank(windows, questions, lexical, anchor_lexical, records, titles, 
         "Xác định đoạn văn gốc có trực tiếp chứa ý chính hoặc chi tiết của gợi ý tiếng Việt hay không. "
         "Đối chiếu hành động, đối tượng và kết quả; chấp nhận cách diễn đạt cổ hoặc gián tiếp."
     )
+    evidence_instruction = (
+        "Chọn bản ghi trực tiếp chứng minh ý chính trong gợi ý. "
+        "Đối chiếu hành động, chủ thể và kết quả. "
+        "Dùng phần tiếp của câu và bản dịch in kèm để hiểu đoạn gốc."
+    )
+    continuation_instruction = (
+        "Kiểm tra xem chính bản ghi có nêu sự việc hoặc nhận xét chính trong gợi ý hay không. "
+        "Phần nối chỉ làm rõ hành động hoặc đối tượng đã nêu trong bản ghi."
+    )
+    grounded_documents = {}
+    for record in texts:
+        view = views[record]
+        if view.reference_paragraph:
+            grounded_documents[record] = (REFERENCE_PARAGRAPH_INSTRUCTION, view.reference_paragraph)
+            continue
+        evidence = f"{view.role or 'Đoạn bằng chứng'}: {view.text}"
+        if view.gloss:
+            evidence += "\nBản dịch của vế này: " + " ".join(view.gloss)
+        if view.continuation:
+            evidence += "\nPhần nối của câu: " + " ".join(text for _, text in view.continuation)
+        grounded_documents[record] = (
+            continuation_instruction if view.continuation else evidence_instruction, evidence,
+        )
     examples = (
         (prompt, cue, doc)
         for cue, (pool, evidence_pool) in candidates.items()
@@ -386,14 +416,20 @@ def layout_rerank(windows, questions, lexical, anchor_lexical, records, titles, 
         )
         for doc in documents
     )
-    scores = iter(score_compatibility(examples, checkpoint, 32))
-    reranked, evidence_ranks = {}, {}
+    grounded_examples = (
+        (grounded_documents[record][0], cue, grounded_documents[record][1])
+        for cue, (_, pool) in candidates.items() for record in pool
+    )
+    scores = iter(score_compatibility(chain(examples, grounded_examples), checkpoint, 32))
+    reranked, evidence_ranks, grounded_support = {}, {}, {}
     for cue, (pool, evidence_pool) in candidates.items():
         support = dict(zip(pool, islice(scores, len(pool)), strict=True))
         exact_support = dict(zip(evidence_pool, islice(scores, len(evidence_pool)), strict=True))
         reranked[cue] = fuse_passage_ranks(pool, lexical[cue], support)
         evidence_ranks[cue] = fuse_passage_ranks(evidence_pool, anchor_lexical[cue], exact_support)
-    return reranked, evidence_ranks
+    for cue, (_, pool) in candidates.items():
+        grounded_support[cue] = dict(zip(pool, islice(scores, len(pool)), strict=True))
+    return reranked, evidence_ranks, grounded_support
 
 
 def fuse_passage_ranks(pool, lexical, support):
@@ -421,6 +457,35 @@ def localize_layout_evidence(linked, sources, evidence_ranks):
         )
         ranked[choice["label"]] = candidates[:5]
         choices.append({**choice, "record": candidates[0]})
+    return ranked, {**linked, "choices": choices}
+
+
+def ground_layout_evidence(linked, sources, views, anchor_ranks, support):
+    """Verify candidate text and revise its page when another page has stronger evidence."""
+    choices, ranked = [], {}
+    for choice in linked["choices"]:
+        selected = choice["record"]
+        citation, page = sources[selected]
+        cue = choice["text"]
+        scores = support[cue]
+        candidates = sorted(
+            (
+                item for item in scores if item != linked["topic"] and sources[item][0].work == citation.work
+            ),
+            key=scores.get, reverse=True,
+        )
+        page_winner = next(item for item in candidates if sources[item][1] == page)
+        best = candidates[0]
+        if sources[best][1] == page or scores[best] < max(0, scores[page_winner]) + 2:
+            best = page_winner if scores[page_winner] >= scores[selected] + 0.5 else selected
+        shared_evidence = (
+            any(record == selected for record, _ in views[best].continuation)
+            or any(record == best for record, _ in views[selected].continuation)
+        )
+        if shared_evidence and anchor_ranks[cue][best] <= anchor_ranks[cue][selected]:
+            best = selected
+        ranked[choice["label"]] = [best, *(item for item in candidates if item != best)][:5]
+        choices.append({**choice, "record": best})
     return ranked, {**linked, "choices": choices}
 
 
@@ -526,12 +591,7 @@ def self_reference_support(records, sources, page_texts, cues, checkpoint):
         }
         for record in competitors
     ]
-    instruction = (
-        "Một bạn đọc diễn đạt lại nội dung bằng tiếng Việt hiện đại. "
-        "Hãy tìm đoạn văn gốc trong sách cổ mà bạn đó đang diễn giải. "
-        "Ưu tiên đúng nội dung nhận xét cụ thể, kể cả khi đoạn gốc dùng từ cổ hoặc diễn đạt gián tiếp."
-    )
-    return competitors, qwen_passage_scores(windows, cues, checkpoint, instruction, "viet")
+    return competitors, qwen_passage_scores(windows, cues, checkpoint, REFERENCE_PARAGRAPH_INSTRUCTION, "viet")
 
 
 def credited_narrative_openings(records, sources):
@@ -611,7 +671,7 @@ def run(args):
         source_mode = "document-structure" if use_layout else args.attribution
         sources = extract_sources(rows, ALIASES, page_texts, mode=source_mode)
         if use_layout:
-            sources = link_layout_sources(rows, page_texts, sources)
+            sources, layout, positions, verses = index_layout_sources(rows, page_texts, sources)
         graph, labels, locators, titles = build_graph(
             rows,
             lambda row: sources[row["id"]][0].work if row["id"] in sources else None,
@@ -672,8 +732,9 @@ def run(args):
     if combined is not None:
         paired_methods["joint_context_qwen"] = combined
     if args.llm and use_layout:
-        paired_methods["joint_context_qwen_layout"], evidence_ranks = layout_rerank(
-            windows, questions, context, lexical, records, titles, args.checkpoint,
+        views = evidence_views(rows, layout, positions, verses, page_texts, sources)
+        paired_methods["joint_context_qwen_layout"], evidence_ranks, grounded_support = (
+            layout_rerank(windows, questions, context, lexical, records, titles, views, args.checkpoint)
         )
     if args.llm:
         if args.attribution == "document-structure":
@@ -731,6 +792,15 @@ def run(args):
                     linked_records[localized] = {choice["label"]: choice["record"] for choice in linked["choices"]}
                     result = graph_choice(linked, topic, graph)
                 inputs[localized] = linked, result
+                grounded = "joint_context_qwen_layout_grounded"
+                ranked[grounded] = ranked[localized]
+                if localized in linked_records:
+                    ranked[grounded], linked = ground_layout_evidence(
+                        linked, sources, views, evidence_ranks, grounded_support,
+                    )
+                    linked_records[grounded] = {choice["label"]: choice["record"] for choice in linked["choices"]}
+                    result = graph_choice(linked, topic, graph)
+                inputs[grounded] = linked, result
         if args.llm and not use_layout:
             rerank = "joint_context_qwen_verified"
             base = "joint_context_qwen"

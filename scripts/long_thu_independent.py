@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from long_thu_holdout import HOLDOUT, HOLDOUT_LOCK
+from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import ATTRIBUTION_MODES, extract_sources, read_page_texts
 from long_thu_transfer import (
     ALIASES, ATTRIBUTION_LOCK, BOOK, DEVELOPMENT, MODEL, PDF, TEST, TEST_LOCK,
@@ -90,7 +91,7 @@ def main():
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--attribution", choices=ATTRIBUTION_MODES, default="scoped")
+    parser.add_argument("--attribution", choices=(*ATTRIBUTION_MODES, LAYOUT_MODE), default="scoped")
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
@@ -99,6 +100,8 @@ def main():
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     if args.output is None:
         suffix = {"extended": "", "scoped": "-scoped-opening"}.get(args.attribution, f"-{args.attribution}")
+        if args.attribution == LAYOUT_MODE:
+            suffix += "-grounded" if args.llm else "-cpu"
         args.output = Path(f"runs/long-thu-independent{suffix}")
 
     frozen = json.loads(LOCK.read_text(encoding="utf-8"))
@@ -108,14 +111,16 @@ def main():
     records = {row["id"]: row for row in corpus_rows(args.corpus) if row["book"] == BOOK}
     questions, sources = read_annotations(QUESTIONS), read_annotations(SOURCES)
     evidence_pages = validate_annotations(questions, sources, records)
-    audit, audit_predictions = audit_sources(
-        sources, records, read_page_texts(args.page_text, PDF), args.attribution
-    )
+    # This audit checks named citations. Section containment is evaluated on the QA set.
+    audit_mode = "document-structure" if args.attribution == LAYOUT_MODE else args.attribution
+    audit, audit_predictions = audit_sources(sources, records, read_page_texts(args.page_text, PDF), audit_mode)
     metrics, predictions = run(args)
     metrics.update(
         split="independent", evidence_pages=evidence_pages, source_audit=audit,
         topic_and_answer_on_same_page=sum(row["pdf_evidence"][0]["page"] == row["answer"] for row in predictions),
     )
+    if args.attribution == LAYOUT_MODE:
+        metrics["source_audit_attribution_mode"] = audit_mode
     for row in predictions:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-independent-", 1)
     args.output.mkdir(parents=True, exist_ok=True)

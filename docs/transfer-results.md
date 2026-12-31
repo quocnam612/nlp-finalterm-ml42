@@ -336,6 +336,18 @@ Chỉ mục theo PDF gắn nguồn cho 3.137 bản ghi, gồm 249 gán nguồn c
 
 Trên bộ 16 câu trước, cấu hình `layout` giữ mức 16/16. Trên bộ 14 câu về cấu trúc tài liệu, điểm khớp giảm từ 14/14 xuống 12/14, dù cả 14 trang vẫn đúng. Hai lỗi nằm ở cấp bản ghi trong lời bạt trang 149 và bài kệ trang 75. Cấu hình đối chứng của hai bộ trước vẫn có thể chạy lại.
 
+### Kiểm tra bằng chứng tại bản ghi
+
+Lượt kiểm tra kế tiếp dùng cùng đồ thị và ứng viên. Với kệ có phần dịch được đánh dấu và có số dòng khớp, bộ xếp hạng đọc vế gốc kèm đúng dòng dịch tương ứng. Vai trò của bản ghi được lấy từ vị trí in, gồm dòng mở đầu, vế kệ, bản dịch và lời dẫn. Với văn xuôi, bước đối chiếu chỉ nối phần tiếp của câu đang dang dở nếu các bản ghi nằm cùng đoạn in, cùng nguồn và cùng trang. Với các lời nhận xét cùng nhắc một quyển sách, hệ thống so nội dung cả đoạn in sau khi quy các cách gọi tên sách về một cách gọi chung.
+
+Lượt xác minh giữ nguồn đã chọn. Đổi bản ghi trên cùng trang cần chênh lệch log-odds ít nhất 0,5. Đổi trang cần vượt mốc lớn hơn giữa 0 và điểm ứng viên tốt nhất ở trang cũ ít nhất 2 log-odds. Khi hai bản ghi dùng phần nối của nhau, ứng viên mới phải xếp cao hơn khi chấm riêng nội dung từng bản ghi. [Mã căn chỉnh bằng chứng](../scripts/long_thu_evidence.py) · [Kiểm thử ranh giới và nguồn](../tests/test_long_thu_layout.py)
+
+Trên mẫu 20 câu, lượt mới giữ đủ 14 đường dẫn đã đúng và sửa `long-thu-unseen-03-B`. Hệ thống chọn vế “Quan Âm trợ viễn thiếp” ở trang 79 nhờ đối chiếu lời dịch dòng tương ứng. Điểm khớp bản ghi và đường dẫn tăng lên 15/20, trong khi điểm trang giữ ở 18/20 và cả 20 câu đều có đáp án. Bản ghi chuẩn nằm trong năm ứng viên của nguồn được chọn ở 20/20 câu. Câu 04-A vẫn dẫn bản dịch hợp lệ ở trang 80. Chấm riêng với bằng chứng tương đương đó đạt 16/20. Điểm 15/20 dùng đúng nhãn đã khóa.
+
+Bộ 14 câu tăng từ 12/14 lên 14/14 khi chạy lại cùng chế độ `layout`. Hai đường dẫn được khôi phục là vế kệ của Hoài Ngọc ở trang 75 và lời bạt của Lưu Chương ở trang 149. Bộ 16 câu giữ 16/16. Lượt chạy giữ nguyên checkpoint và toàn bộ câu hỏi, nhãn và bằng chứng. Trên mẫu 20 câu vẫn còn lỗi chọn câu gần nghĩa và chọn trang 102 cho lời nguyện nằm ở trang 103.
+
+Trên bộ 12 câu cũ, `layout` có đủ hai cạnh nguồn ở cả 12 câu và trả đúng phương án và trang ở 11/12. Điểm khớp đường dẫn là 8/12 cả trước và sau bước xác minh. Cấu hình `scoped` đã được điều chỉnh trước đây cho bộ này đạt 12/12 và vẫn là mặc định của bộ 12 câu. Phần kiểm toán nguồn dùng bộ trích tên nguồn trong `document-structure` và giữ kết quả 8/8 trường hợp có nguồn, 7/7 trường hợp cần để trống.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -392,6 +404,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset fresh --attribution layout --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset generalization --attribution layout --llm
+uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
+  --attribution layout --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 ```
 
@@ -401,7 +415,7 @@ Bộ 14 câu lưu lượt đầu tại `runs/long-thu-fresh/` và lượt bổ s
 
 Bộ 20 câu lưu lượt Qwen theo mẫu cũ tại `runs/long-thu-unseen-document-structure-reference-verified/` và lượt theo mẫu mới tại `runs/long-thu-unseen-document-structure-reference-verified-natural/`. Đối chứng TF–IDF dùng `runs/long-thu-unseen-document-structure-cpu/` và `runs/long-thu-unseen-document-structure-natural-cpu/`. Các thư mục có `metrics.json` và `predictions.jsonl`.
 
-Các lượt `layout` lưu ở `runs/long-thu-unseen-layout-natural/`, `runs/long-thu-fresh-layout/` và `runs/long-thu-generalization-layout/`. Kiểm tra ranh giới mục, khối kệ, ghi nguồn và chọn bằng chứng bằng `PYTHONPATH=scripts uv run --locked python -m unittest discover -s tests`.
+Các lượt `layout` trước kiểm tra bằng chứng lưu ở `runs/long-thu-unseen-layout-natural/`, `runs/long-thu-fresh-layout/` và `runs/long-thu-generalization-layout/`. Lượt mới lưu ở `runs/long-thu-unseen-layout-grounded-natural/`, `runs/long-thu-fresh-layout-grounded/`, `runs/long-thu-generalization-layout-grounded/` và `runs/long-thu-independent-layout-grounded/`. Mỗi lượt mới ghi cả kết quả trước và sau khi xác minh bản ghi. Chạy kiểm thử bằng `PYTHONPATH=scripts uv run --locked python -m unittest discover -s tests`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

@@ -119,6 +119,8 @@ def main():
         suffix += "-evidence"
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
+    if args.llm and args.attribution == LAYOUT_MODE:
+        suffix += "-grounded"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     if args.question_wording == "natural":
@@ -145,7 +147,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        method = "joint_context_qwen_layout_evidence"
+        method = "joint_context_qwen_layout_grounded"
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works

@@ -1,15 +1,20 @@
 import unittest
+from itertools import groupby
 
 from cv18_qa import normalized
-from long_thu_layout import link_layout_sources, matches_annotated_source
+from long_thu_evidence import EvidenceView, evidence_views
+from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
-from long_thu_transfer import localize_layout_evidence
+from long_thu_transfer import ground_layout_evidence, localize_layout_evidence
 
 
 def page(*lines):
     return PageText(
         normalized(" ".join(text for text, _, _ in lines)),
-        (),
+        tuple(
+            normalized(" ".join(text for text, _, _ in paragraph))
+            for _, paragraph in groupby(lines, key=lambda line: line[2])
+        ),
         tuple({"text": text, "left": left, "paragraph": [group]} for text, left, group in lines),
     )
 
@@ -30,7 +35,7 @@ class LayoutSourceTests(unittest.TestCase):
             record("b", "Mùa sau đem gieo.", 2, first),
             record("c", "Trẻ cần được học.", 2, second),
         ]
-        sources = link_layout_sources(rows, pages, {})
+        sources, _, _, _ = index_layout_sources(rows, pages, {})
         self.assertEqual(sources["a"][0], sources["b"][0])
         self.assertNotEqual(sources["b"][0].work, sources["c"][0].work)
         self.assertEqual(sources["b"][1], 2)
@@ -58,11 +63,15 @@ class LayoutSourceTests(unittest.TestCase):
             record("prose", "Hôm sau họ kể một chuyện khác.", 2, heading),
         ]
         explicit = Citation("Kinh Thơ", "ghi", 0, 0, False)
-        sources = link_layout_sources(rows, pages, {"prose": (explicit, 2)})
+        sources, layout, positions, scopes = index_layout_sources(rows, pages, {"prose": (explicit, 2)})
         self.assertEqual(sources["verse"][0], sources["translation"][0])
         self.assertEqual(sources["verse"][0].antecedent, "intro")
         self.assertEqual(sources["prose"], (explicit, 2))
-        self.assertEqual(link_layout_sources(rows, pages, {})["prose"][0].kind, "layout_section")
+        self.assertEqual(index_layout_sources(rows, pages, {})[0]["prose"][0].kind, "layout_section")
+        views = evidence_views(rows, layout, positions, scopes, pages, sources)
+        self.assertEqual(views["verse"].gloss, ("Bóng cây rất rộng.",))
+        self.assertEqual(views["intro"].role, "Lời dẫn trước bài")
+        self.assertEqual(views["translation"].role, "Bản dịch")
 
     def test_story_credit_does_not_attach_to_neighboring_text(self):
         heading = "CHUYỆN NGƯỜI ĐÁNH CÁ"
@@ -73,9 +82,44 @@ class LayoutSourceTests(unittest.TestCase):
         ]
         pages = {1: page(("1. " + heading, 56, 1), *lines)}
         rows = [record(key, text, 1, heading) for key, (text, _, _) in zip(("story", "credit", "prose"), lines)]
-        sources = link_layout_sources(rows, pages, {})
+        sources, _, _, _ = index_layout_sources(rows, pages, {})
         self.assertEqual(sources["story"][0].credit_record, "credit")
         self.assertNotEqual(sources["story"][0].work, sources["prose"][0].work)
+
+    def test_sentence_view_extends_only_the_unfinished_clause(self):
+        heading = "LỜI KHUYÊN KHI ĐI XA"
+        lines = [
+            ("Hãy đem theo áo mưa,", 28, 2),
+            ("để khỏi ướt khi qua đèo.", 28, 2),
+            ("Đường rẽ ở cuối làng.", 28, 2),
+        ]
+        pages = {1: page(("1. " + heading, 56, 1), *lines)}
+        rows = [record(key, text, 1, heading) for key, (text, _, _) in zip(("advice", "result", "turn"), lines)]
+        sources, layout, positions, scopes = index_layout_sources(rows, pages, {})
+        views = evidence_views(rows, layout, positions, scopes, pages, sources)
+        self.assertEqual(views["advice"].text, "Hãy đem theo áo mưa,")
+        self.assertEqual(views["advice"].continuation, (("result", "để khỏi ướt khi qua đèo."),))
+        self.assertEqual(views["turn"].text, "Đường rẽ ở cuối làng.")
+
+    def test_unbalanced_verse_has_no_guessed_line_translation(self):
+        heading = "CHUYỆN NGƯỜI TRỒNG CÂY"
+        lines = [
+            ("Người ấy có làm bài kệ nói:", 28, 2),
+            ("Cây già bóng rộng.", 203, 3),
+            ("Gió chiều thổi nhẹ.", 199, 3),
+            ("Nghĩa là", 244, 4),
+            ("Bóng cây rất rộng, gió chiều thổi êm.", 205, 4),
+        ]
+        pages = {1: page(("1. " + heading, 56, 1), *lines)}
+        rows = [
+            record(str(index), text, 1, heading)
+            for index, (text, _, _) in enumerate(lines) if index != 3
+        ]
+        sources, layout, positions, scopes = index_layout_sources(rows, pages, {})
+        views = evidence_views(rows, layout, positions, scopes, pages, sources)
+        self.assertEqual(views["1"].role, "Dòng mở đầu của bài")
+        self.assertEqual(views["1"].gloss, ())
+        self.assertEqual(views["4"].role, "Bản dịch")
 
     def test_evidence_reranking_keeps_the_selected_source_and_page(self):
         first = Citation("Một bài kệ", "", 0, 0, False)
@@ -89,6 +133,41 @@ class LayoutSourceTests(unittest.TestCase):
         ranked, linked = localize_layout_evidence(question, sources, scores)
         self.assertEqual(ranked["A"], ["support", "selected"])
         self.assertEqual(linked["choices"][0]["record"], "support")
+
+    def test_grounding_changes_page_only_with_stronger_support(self):
+        source = Citation("Một bài kệ", "", 0, 0, False)
+        other = Citation("Bài khác", "", 0, 0, False)
+        sources = {
+            "topic": (source, 1), "first": (source, 1), "second": (source, 2), "other": (other, 2),
+        }
+        question = {"topic": "topic", "choices": [{"label": "A", "text": "gợi ý", "record": "first"}]}
+        views = {key: EvidenceView(key) for key in sources}
+        support = {"gợi ý": {"topic": 10, "other": 9, "first": 1, "second": 2}}
+        _, linked = ground_layout_evidence(question, sources, views, support, support)
+        self.assertEqual(linked["choices"][0]["record"], "first")
+        support["gợi ý"]["second"] = 4
+        ranked, linked = ground_layout_evidence(question, sources, views, support, support)
+        self.assertEqual(ranked["A"], ["second", "first"])
+        self.assertEqual(linked["choices"][0]["record"], "second")
+
+    def test_continuation_cannot_claim_its_own_evidence_as_an_earlier_record(self):
+        source = Citation("Lời khuyên", "", 0, 0, False)
+        sources = {"topic": (source, 1), "prefix": (source, 1), "action": (source, 1)}
+        question = {"topic": "topic", "choices": [{"label": "A", "text": "gợi ý", "record": "action"}]}
+        views = {
+            "prefix": EvidenceView("Nếu gặp khó khăn,", (("action", "hãy nhờ người giúp."),)),
+            "action": EvidenceView("hãy nhờ người giúp."),
+        }
+        exact = {"gợi ý": {"prefix": -1, "action": 2}}
+        grounded = {"gợi ý": {"prefix": 5, "action": 2}}
+        ranked, linked = ground_layout_evidence(question, sources, views, exact, grounded)
+        self.assertEqual(ranked["A"][0], "action")
+        self.assertEqual(linked["choices"][0]["record"], "action")
+        question["choices"][0]["record"] = "prefix"
+        exact["gợi ý"]["prefix"], exact["gợi ý"]["action"] = 2, -1
+        grounded["gợi ý"]["prefix"], grounded["gợi ý"]["action"] = 2, 5
+        _, linked = ground_layout_evidence(question, sources, views, exact, grounded)
+        self.assertEqual(linked["choices"][0]["record"], "prefix")
 
 
 if __name__ == "__main__":

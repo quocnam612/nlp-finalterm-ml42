@@ -2,5 +2,5 @@
   "data/long-thu-holdout.tsv": "76d94e871dd65c190bf9562d361e0507e1abf70603fc21f23d1d5d43f873545f",
   "scripts/long_thu_holdout.py": "d0f2253f7f42fb6d88ec0ad54bf76784a65b68c3b658c927a297ce724ace493d",
   "data/long-thu-test-lock.json": "050c51dd444dee74ed957b11fa5774f2c62d7316895d49d05060b02df0a5bc7d",
-  "data/long-thu-attribution-lock.json": "90d1b7f7add662c4934564b8189c674019e1cd5eeb397f88fa811f04fa2d4185"
+  "data/long-thu-attribution-lock.json": "68da7771c9aa58ac4a9e1255fa13a693c24c61be78fa6d6d8ed75e4b3f8a41c0"
 }
