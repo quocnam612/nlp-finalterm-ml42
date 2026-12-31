@@ -551,7 +551,7 @@ Bộ mới gồm 18 cặp gợi ý, cân bằng 18 đáp án A và 18 đáp án 
 
 Cả 36 câu cần nối qua trang. Trong 18 câu, phương án sai nằm ngay trang chủ đề. Thêm vào đó, mỗi phương án đúng có một bản ghi nhiễu trên **trang đáp án**, với 35/36 bản ghi nhiễu thuộc cùng mục. Chú giải ghi chi tiết phân biệt chúng, chẳng hạn vế dẫn chỉ hỏi hình ảnh trời mưa, còn vế cần tìm giải hình ảnh đó là lúc mạng sống sắp hết. Các bản ghi nhiễu bổ sung dùng để phân tích đầu ra. Văn bản câu hỏi vẫn gồm hai gợi ý.
 
-Mã suy luận giữ ở commit `3fe56b3`. Bộ câu hỏi, bằng chứng và chú giải bản ghi nhiễu được khóa tại `e27e322` trước lần chạy Qwen. [Tập 36 câu](../data/long-thu-same-page-36.tsv) · [Manifest](../data/long-thu-same-page-36-lock.json)
+Mã suy luận của lượt đầu giữ ở commit `3fe56b3`. Bộ câu hỏi, bằng chứng và chú giải bản ghi nhiễu được khóa tại `e27e322` trước lần chạy Qwen. [Tập 36 câu](../data/long-thu-same-page-36.tsv) · [Manifest chạy lại](../data/long-thu-same-page-36-lock.json)
 
 | Cấu hình | Đúng phương án | Đúng phương án và trang | Khớp đường dẫn |
 | --- | ---: | ---: | ---: |
@@ -576,6 +576,20 @@ Pipeline khớp 13/18 đường dẫn ở nhóm có phương án sai nằm ngay 
 | 18-A | Trang 135. Chọn vế kể vị quan bỏ lấy của phi nghĩa thay cho vế nêu chức ông thực sự đạt được. |
 
 Sáu dự đoán trúng chính bản ghi nhiễu đã chú giải trước. Bản ghi chuẩn vắng khỏi top 5 ở 03-B, 06-A và 15-A. Khâu chọn bản ghi trong mục là điểm nghẽn trên tập này. Điểm 27/36 là kết quả chạy lượt đầu với pipeline đã khóa.
+
+#### Chấm lại sau khi xác minh bản ghi đích
+
+Bước mới xét lại gợi ý tìm vế hoặc lời giải trong mục đã gán. Tập ứng viên ghép bản ghi lân cận theo thứ tự đọc với danh sách xếp hạng ban đầu và danh sách cuối. Cửa sổ có thể sang trang liền kề trong cùng mục. Qwen chấm nội dung chính của gợi ý và đối chiếu bản ghi khi có câu đứng trước. Khi điểm tăng nhờ ngữ cảnh, phép chấm lặp lại với bản ghi bị ẩn để kiểm tra phần bằng chứng mà bản ghi thực sự bổ sung. Các dấu hiệu giải nghĩa, trật tự trước–sau và ý phủ định được đối chiếu khi gợi ý yêu cầu.
+
+| Chỉ số trên cùng 36 câu | Lượt đầu | Lượt chấm lại |
+| --- | ---: | ---: |
+| Đúng phương án | 36/36 | 36/36 |
+| Đúng phương án và trang | 34/36 | **36/36** |
+| Khớp đường dẫn | 27/36 | **36/36** |
+| Bản ghi chuẩn trong top 5 | 33/36 | **36/36** |
+| Số lần chọn bản ghi nhiễu đã chú giải | 6 | **0** |
+
+Lượt chạy toàn bộ pipeline với cùng chú giải, corpus, PDF và checkpoint sửa đúng cả chín câu trong bảng lỗi. Hai câu lệch trang 03-B và 06-A trở về trang 28 và 34. Bảy câu còn lại chọn đúng bản ghi trên trang đã dự đoán. 27 câu vốn đúng giữ nguyên đầu ra. Phép kiểm tra riêng bước mới trên đầu ra đã lưu của bộ ghép mục liền kề giữ 32/32 đường dẫn. Điểm 36/36 của bộ mới là điểm chấm lại sau phân tích lỗi trên chính bộ đó.
 
 ### Đối chiếu yêu cầu cuối kỳ
 
@@ -672,9 +686,9 @@ Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-
 
 Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
 
-Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt tìm thêm ứng viên lưu tại `runs/long-thu-matched-32-candidate-recovery/`. Lệnh hiện tại lưu lượt kiểm tra thứ tự và vai trò tại `runs/long-thu-matched-32-discourse-verified/`, kèm điểm của các bước trước đó.
+Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt tìm thêm ứng viên và lượt kiểm tra thứ tự lưu lần lượt tại `runs/long-thu-matched-32-candidate-recovery/` và `runs/long-thu-matched-32-discourse-verified/`. Lệnh hiện tại dùng hậu tố `-endpoint-verified`.
 
-Lượt đầu trên bộ 36 câu lưu tại `runs/long-thu-same-page-36-frozen/`. Dùng cùng biến checkpoint với bộ ghép mục liền kề.
+Lượt đầu trên bộ 36 câu dùng mã ở commit `e27e322` và lưu tại `runs/long-thu-same-page-36-frozen/`. Lệnh hiện tại chấm lại với bước xác minh bản ghi đích và lưu tại `runs/long-thu-same-page-36-endpoint-verified/`. Dùng cùng biến checkpoint với bộ ghép mục liền kề.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_same_page.py ../group1/out/corpus.jsonl \

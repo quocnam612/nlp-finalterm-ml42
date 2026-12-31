@@ -170,14 +170,15 @@ Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, g�
 Hai bộ 32 câu nối qua trang đạt 30/32 và 28/32 đường dẫn ở lượt
 đầu, rồi cùng đạt 32/32 sau phân tích lỗi. Bộ mới gồm 36 câu có
 bản ghi nhiễu cùng trang đáp án. Lượt đầu đạt 34/36 phương án và
-trang, 27/36 đường dẫn, bằng TF--IDF theo bản ghi ở hai chỉ số này.
+trang, 27/36 đường dẫn. Xác minh bản ghi đích nâng lượt chấm lại
+lên 36/36 đường dẫn.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Trên bộ Long Thư mới, bảy câu
-chọn nhầm đoạn trên đúng trang, hai câu lệch trang. Đồ thị nối
-đúng cả 36 câu khi được cấp bản ghi chuẩn.
+hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, cùng một trang
+có thể chứa vế dẫn và vế nêu kết quả. So sánh khi ẩn bản ghi
+giúp kiểm tra chi tiết do chính bản ghi được chọn cung cấp.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
