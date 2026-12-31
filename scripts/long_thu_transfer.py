@@ -42,6 +42,11 @@ LAYOUT_CONTRAST_METHOD = "joint_context_qwen_layout_contrast_verified"
 LAYOUT_RECOVERY_METHOD = "joint_context_qwen_layout_role_recovery"
 LAYOUT_PRECEDING_METHOD = "joint_context_qwen_layout_preceding_verified"
 LAYOUT_PROPOSITION_METHOD = "joint_context_qwen_layout_proposition_verified"
+LAYOUT_CANDIDATE_METHOD = "joint_context_qwen_layout_candidate_recovery"
+SECTION_EVIDENCE_INSTRUCTION = (
+    "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
+    "The passage may use older spellings, classical Buddhist terms, or Sino-Vietnamese equivalents of modern words."
+)
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -858,6 +863,83 @@ def save_layout_revision(row, previous_method, method, choices, revised, graph, 
     }
 
 
+def recover_section_candidates(traces, rows, sources, graph, labels, records, locators, checkpoint):
+    """Reconsider both links when global retrieval assigns a clue to a distant section."""
+    previous, method = LAYOUT_PROPOSITION_METHOD, LAYOUT_CANDIDATE_METHOD
+    sections = defaultdict(list)
+    for row in rows:
+        if (source := sources.get(row["id"])) and source[0].kind == "layout_section":
+            sections[source[0].work].append(row["id"])
+    ordered = list(sections)
+    adjacent = {work: ordered[max(0, index - 1):index + 2] for index, work in enumerate(ordered)}
+    documents = {}
+    for index, row in enumerate(rows):
+        record = row["id"]
+        if record not in sources:
+            continue
+        anchor = row["viet"]
+        documents[record] = [anchor + "\nNguyên văn: " + row["han"] if row.get("han") else anchor]
+        if index == 0 or not (before_source := sources.get(rows[index - 1]["id"])):
+            continue
+        source, page = sources[record]
+        before = rows[index - 1]["viet"]
+        if (
+            before_source[0].work == source.work and before_source[1] in (page - 1, page)
+            and not before.rstrip().endswith(SENTENCE_END)
+        ):
+            documents[record].append(f"Phần trước: {before}\nBản ghi: {anchor}")
+
+    pools, pairs = {}, {}
+    for row in traces:
+        linked = row["linked_records"].get(previous)
+        topic = row["topic"]
+        source = sources.get(topic)
+        if not linked or not source or source[0].kind != "layout_section":
+            continue
+        work = source[0].work
+        nearby = adjacent[work]
+        if all(sources[record][0].work in nearby for record in linked.values()):
+            continue
+        # Score the opposite assignment, with one leg in the topic section and one in a neighbor.
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = linked[label]
+            candidate_works = [other for other in nearby if (other == work) != (sources[selected][0].work == work)]
+            pool = [
+                record for other in candidate_works for record in sections[other] if record != topic
+            ]
+            pools[row["id"], label] = pool
+            for record in (selected, *pool):
+                pairs[cue, record] = documents[record]
+
+    scores = {}
+    if pairs:
+        logits = iter(score_compatibility(
+            ((SECTION_EVIDENCE_INSTRUCTION, cue, document) for (cue, _), docs in pairs.items() for document in docs),
+            checkpoint, 32,
+        ))
+        scores = {key: max(islice(logits, len(docs))) for key, docs in pairs.items()}
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [{**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]]
+        revised, gains = [], []
+        for item in choices:
+            cue, selected = item["text"], item["record"]
+            pool = pools.get((row["id"], item["label"]), ())
+            if not pool:
+                break
+            best = max(pool, key=lambda record: scores[cue, record])
+            gains.append(scores[cue, best] - max(0, scores[cue, selected]))
+            revised.append({**item, "record": best})
+        # Both semantic links must improve. Page proximity alone cannot flip the answer.
+        if len(revised) != 2 or min(gains) < 0.5 or sum(gains) < 3:
+            revised = choices
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1253,6 +1335,7 @@ def run(args):
             traces, views, sources, graph, labels, records, locators, rows, page_texts, args.checkpoint,
             evidence_ranks, lexical,
         )
+        recover_section_candidates(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
 
     outcomes = {}
     for method in traces[0]["methods"]:

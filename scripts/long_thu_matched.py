@@ -1,4 +1,4 @@
-"""Evaluate a frozen Long Thư pipeline with alternatives from neighboring sections."""
+"""Evaluate Long Thư with locked alternatives from neighboring sections."""
 
 import argparse
 import json
@@ -23,6 +23,7 @@ from long_thu_sources import read_page_texts
 from long_thu_transfer import (
     ATTRIBUTION_LOCK,
     BOOK,
+    LAYOUT_CANDIDATE_METHOD,
     LAYOUT_PROPOSITION_METHOD,
     PDF,
     TEST_LOCK,
@@ -53,7 +54,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local Qwen snapshot to check against the locked model")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-matched-32-frozen"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-matched-32-candidate-recovery"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -74,7 +75,7 @@ def main():
         annotations, records, read_page_texts(args.page_text, PDF), EARLIER, shared_pages=True,
     )
     metrics, rows = run(args)
-    method = LAYOUT_PROPOSITION_METHOD
+    method = LAYOUT_CANDIDATE_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-matched-32-", 1)
         topic, *candidates = row["pdf_evidence"]
@@ -85,7 +86,8 @@ def main():
     metrics.update(
         split="matched-32",
         primary_method=method,
-        pipeline_commit=PIPELINE_COMMIT,
+        frozen_pipeline_commit=PIPELINE_COMMIT,
+        baseline_method=LAYOUT_PROPOSITION_METHOD,
         evidence_pages=evidence_pages,
         cited_works=len({row["work"] for row in annotations}),
         new_works=len({row["work"] for row in annotations} - earlier_works),

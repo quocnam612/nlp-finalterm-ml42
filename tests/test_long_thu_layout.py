@@ -1,5 +1,6 @@
 import unittest
 from itertools import groupby
+from unittest.mock import patch
 
 from cv18_qa import normalized
 from long_thu_evidence import (
@@ -10,7 +11,9 @@ from long_thu_evidence import (
 )
 from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
-from long_thu_transfer import ground_layout_evidence, localize_layout_evidence
+from long_thu_transfer import (
+    LAYOUT_PROPOSITION_METHOD, ground_layout_evidence, localize_layout_evidence, recover_section_candidates,
+)
 
 
 def page(*lines):
@@ -305,6 +308,42 @@ class LayoutSourceTests(unittest.TestCase):
         ranked, linked = ground_layout_evidence(question, sources, views, support, support)
         self.assertEqual(ranked["A"], ["second", "first"])
         self.assertEqual(linked["choices"][0]["record"], "second")
+
+    def test_section_recovery_requires_stronger_evidence_for_both_clues(self):
+        previous = LAYOUT_PROPOSITION_METHOD
+        units = (
+            ("topic", "Đoạn đã cho", 2, "Mục một"),
+            ("old_a", "Gợi ý A gần nghĩa", 2, "Mục một"),
+            ("new_b", "Gợi ý B đúng", 3, "Mục một"),
+            ("new_a", "Gợi ý A đúng", 3, "Mục hai"),
+            ("old_b", "Gợi ý B gần nghĩa", 9, "Mục xa"),
+        )
+        rows = [record(key, text, number, heading) for key, text, number, heading in units]
+        sources = {
+            key: (Citation(heading, "", 0, 0, False, kind="layout_section"), number)
+            for key, _, number, heading in units
+        }
+        trace = {
+            "id": "example", "topic": "topic", "choices": [{"label": label, "text": label} for label in ("A", "B")],
+            "linked_records": {previous: {"A": "old_a", "B": "old_b"}},
+            "methods": {previous: {}}, "retrieved": {previous: {}},
+        }
+        support = {
+            ("A", "Gợi ý A gần nghĩa"): 1, ("A", "Gợi ý A đúng"): 5,
+            ("B", "Gợi ý B gần nghĩa"): 2, ("B", "Gợi ý B đúng"): 5,
+        }
+
+        def score(examples, *_):
+            return [support.get((cue, document), -5) for _, cue, document in examples]
+
+        with patch("long_thu_transfer.score_compatibility", score), patch(
+            "long_thu_transfer.save_layout_revision",
+        ) as save:
+            recover_section_candidates([trace], rows, sources, {}, {}, {}, {}, "mock")
+            self.assertEqual([item["record"] for item in save.call_args.args[4]], ["new_a", "new_b"])
+            support["B", "Gợi ý B đúng"] = 2
+            recover_section_candidates([trace], rows, sources, {}, {}, {}, {}, "mock")
+            self.assertEqual([item["record"] for item in save.call_args.args[4]], ["old_a", "old_b"])
 
     def test_continuation_cannot_claim_its_own_evidence_as_an_earlier_record(self):
         source = Citation("Lời khuyên", "", 0, 0, False)
