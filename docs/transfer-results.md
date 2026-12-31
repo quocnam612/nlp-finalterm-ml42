@@ -495,6 +495,33 @@ Lượt chấm lại bộ 32 câu qua ranh giới trang dùng cùng checkpoint v
 
 Kiểm tra hồi quy bước mới trên các dự đoán đã lưu giữ các mức 61/64, 48/50, 32/32 và 20/20 đường dẫn. Toàn bộ 20 kiểm thử mã đều đạt.
 
+### Bộ 32 câu với ứng viên từ hai mục liền kề
+
+Bộ mới ghép 16 cặp gợi ý thuộc tám nhóm mục liền kề trong Long Thư. Tất cả 32 câu buộc nối qua trang, với 16 đáp án A và 16 đáp án B. Các cặp lấy hai đoạn có chủ đề chung, chẳng hạn hai cách giải thích phước thọ hoặc hai cảnh trước khi một vị sư qua đời. Trong 16 câu, phương án nhiễu nằm ngay trên trang chủ đề. Đối chứng được cấp sẵn trang của hai ứng viên trả sai cả 16 câu này và từ chối 16 câu còn lại.
+
+Các bản ghi và đoạn in chứa trích đoạn tách khỏi những bộ cũ. Bộ mới dùng cùng ấn bản, có dùng lại trang PDF và tiêu đề nguồn. Pipeline giữ ở commit `8df31b3`. Chú giải và mã chạy đánh giá được khóa tại `8b65311` trước lượt đầu. Mã chạy kiểm tra hash của corpus, PDF, lớp chữ, checkpoint Qwen và chú giải trước khi chấm. [Chú giải 32 câu](../data/long-thu-matched-32.tsv) · [Manifest](../data/long-thu-matched-32-lock.json)
+
+Tập gồm 16 đơn vị nguồn trên 24 trang PDF, trong đó trang 78 và 129 chưa được dùng làm trang bằng chứng ở các bộ cũ. Đây là mẫu có chủ đích để thử gán đoạn vào đúng mục khi chủ đề dễ lẫn.
+
+| Cấu hình | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: |
+| TF–IDF theo bản ghi | 29/32 | 25/32 |
+| TF–IDF có ngữ cảnh | 29/32 | 2/32 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 30/32 | 15/32 |
+| Pipeline đã khóa | **30/32** | **28/32** |
+| Đồ thị tự trích, cấp đúng mã ứng viên | 32/32 | 32/32 |
+
+Pipeline khớp 13/16 đường dẫn ở nhóm có ứng viên nhiễu cùng trang với chủ đề và 15/16 ở nhóm còn lại. Hai câu trong mỗi cặp đều khớp đường dẫn ở 12/16 cặp. Bản ghi chuẩn có mặt trong năm ứng viên cuối ở 30/32 câu. Bước kiểm tra mệnh đề đầy đủ cho cùng dự đoán với bước ngay trước trên mẫu này.
+
+| Câu | Lỗi theo nhãn đã khóa | Bản ghi chuẩn trong năm ứng viên |
+| --- | --- | --- |
+| 01-B | Chọn A thay cho B. Câu hỏi tìm lời khuyên tránh sát sinh để sống lâu. Hệ thống ra đúng số 127 nhưng liên kết với nhận xét về thời điểm hưởng phước. | Vắng |
+| 03-A | Đúng trang 23 nhưng chọn vế nói cõi này lúc vui lúc buồn. Gợi ý hỏi vế tiếp theo nói niềm vui ở cõi kia kéo dài mãi. | Có |
+| 07-A | Đúng trang 54 nhưng chọn lời đáp sau đó. Cả hai đoạn đều nói sẽ trở lại độ người thân và người oán sau khi đắc đạo. | Có |
+| 13-A | Chọn B, trang 95, thay cho A, trang 94. Gợi ý đúng dùng việc cấy lúa năm trước để ví phước hiện đời. | Vắng |
+
+Hai lỗi chọn nhầm phương án xuất hiện ngay ở bước gán ứng viên vào mục. Hai lỗi còn lại xảy ra ở bước chọn bản ghi. Câu 07-A cho thấy phép đo khớp bản ghi cũng tính sai khi một đoạn khác ở đúng trang diễn đạt gần như cùng ý. Điểm lượt đầu giữ theo chú giải đã khóa.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -563,6 +590,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset diverse-64 --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset boundary-32 --llm
+uv run --locked --extra models python scripts/long_thu_matched.py ../group1/out/corpus.jsonl \
+  --checkpoint "$ml42_checkpoint"
 uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
   --attribution layout --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
@@ -587,6 +616,8 @@ Các lượt truy xuất lại theo loại lời dẫn dùng hậu tố `-layout
 Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-boundary-32-layout-preceding-verified-natural/`. Chỉ số chính của cấu hình này là `joint_context_qwen_layout_preceding_verified`.
 
 Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
+
+Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu lưu tại `runs/long-thu-matched-32-frozen/`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

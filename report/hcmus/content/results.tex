@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 270 & Mười bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 302 & Mười một bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -153,11 +153,9 @@ lỗi nhầm lời bình Bửu Vương Luận ở trang 61 với đầu lời k�
 
 Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Đối chiếu
 lời dẫn với tiêu đề và truy hồi chỉ chân ngôn nâng độ phủ hai cạnh
-nguồn từ 6/16 lên 10/16. Gán nguồn cho mục liệt kê, sách trong lời
-kể và lời giải nghĩa nâng độ phủ lên 16/16. Mỗi cạnh kế thừa giữ
-mã bản ghi và trang của dấu hiệu gán nguồn. Kiểm tra nội dung
-cùng trang chuyển dự đoán về A Nan từ dòng dẫn sang bản ghi kể
-việc ông cất lời hỏi.
+từ 6/16 lên 10/16. Gán nguồn cho mục liệt kê, sách trong lời kể và
+lời giải nghĩa nâng độ phủ lên 16/16. So sánh các đoạn cùng trang
+giúp chọn đúng bản ghi kể việc A Nan cất lời hỏi.
 
 Trên mẫu 20 câu, độ phủ cạnh nguồn tăng từ 2/20 lên 20/20. So sánh
 các vế kệ gần nghĩa và hai vế của phép ví nâng lượt chấm lại từ
@@ -165,27 +163,25 @@ các vế kệ gần nghĩa và hai vế của phép ví nâng lượt chấm l�
 đường dẫn và 32/32 trang ở lượt đầu. Lượt chấm lại đạt 32/32
 đường dẫn, gồm 24/24 câu nối qua trang.
 
-Bộ 50 câu đạt 46/50 đường dẫn ở lượt đầu và 48/50 sau khi tìm lại
-lời sám hối và lời cổ. Bộ 64 câu gồm văn xuôi, truyện, lời trích và
-kệ. TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64 ở lượt đầu.
-Kiểm tra phần đứng trước bản ghi đưa lượt chấm lại lên 61/64,
-gồm 29/31 câu nối qua trang.
+Bộ 50 câu đạt 46/50 đường dẫn ở lượt đầu và 48/50 ở lượt chấm lại.
+Trên bộ 64 câu, TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64.
+Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, gồm 29/31 câu nối qua trang.
 
-Bộ 32 câu có 24 câu nối qua trang. Lượt đầu đúng cả 32 trang và
-30/32 đường dẫn. Kiểm tra mệnh đề đầy đủ nâng lượt chấm lại lên
-32/32 đường dẫn, gồm 12/12 câu có ứng viên nhiễu cùng trang chủ đề.
+Bộ 32 câu qua ranh giới trang đạt 30/32 đường dẫn ở lượt đầu và
+32/32 sau phân tích lỗi. Trên bộ 32 câu mới gồm các cặp mục liền
+kề, pipeline đã khóa đạt 30/32 phương án và trang, 28/32 đường dẫn.
+TF--IDF theo bản ghi đạt 25/32 đường dẫn. Cả 32 câu mới nối qua trang.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
 hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
-gán nguồn cho cả mục, kệ và truyện. Cả ba lỗi còn lại trên bộ 64 câu
-đều thiếu bản ghi đúng ở năm ứng viên cuối.
+gán nguồn cho cả mục, kệ và truyện. Bộ ghép mục liền kề còn hai lỗi
+gán nhầm phương án và hai lỗi chọn sai bản ghi trên trang đúng.
 
-\textbf{Nguồn và mã thực nghiệm.}
+\textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
 \href{https://aclanthology.org/C18-1171/}{PathQuestion},
 \href{https://github.com/yuyuz/MetaQA}{MetaQA},
-\href{https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643}{bản dữ liệu MetaQA đã ghim},
+\href{https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643}{bản MetaQA đã ghim},
 \href{https://huggingface.co/Qwen/Qwen3-Reranker-0.6B}{Qwen3-Reranker-0.6B}.
-Mã chạy, trích dẫn theo trang và thông số nằm trong workspace ML42.
