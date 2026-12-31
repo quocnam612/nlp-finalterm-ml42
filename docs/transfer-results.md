@@ -368,6 +368,23 @@ Ba lỗi là chọn tiền đề thay cho câu chất vấn ở trang 29, chọn
 
 Chấm lại trên bộ 20 câu, phiên bản kiểm tra từng vế ban đầu sửa được câu về cá nhỏ nhưng chọn nhầm bản ghi đứng trước ở câu về người chữa bệnh. Phiên bản cuối yêu cầu mỗi vế có điểm hỗ trợ ít nhất bằng bản ghi đang chọn, đồng thời tất cả vế đều đạt điểm dương. Điều kiện này giữ đáp án đúng của câu về người chữa bệnh và sửa câu về cá nhỏ ở trang 102. Điểm đường dẫn tăng từ 15/20 lên 16/20, trong đó nhóm khác trang tăng từ 7/10 lên 8/10. Điểm trang giữ ở 18/20. Hai bộ hồi quy giữ mức 14/14 và 16/16. Toàn bộ dự đoán và chỉ số trên bộ 32 câu trùng với lượt đầu.
 
+### Phân biệt bản ghi chứa bằng chứng và đoạn dẫn
+
+Khi một câu in được chia thành nhiều bản ghi, đoạn dẫn và phần tiếp theo có thể cùng khớp một gợi ý nếu được chấm với ngữ cảnh chung. Bước xác minh mới chấm riêng phần chữ của mỗi ứng viên và chấm lại ứng viên được đánh dấu trong đoạn in. Một phép so sánh bổ sung giữ phần văn bản đứng trước, rồi che ứng viên để đo mức hỗ trợ do riêng ứng viên đóng góp. Hệ thống đổi bản ghi trong danh sách tối đa năm ứng viên cùng nguồn và trang khi phần chữ riêng có điểm dương và ít nhất một phép kiểm tra cho mức tăng vượt 2 điểm logit. [Mã xác minh](../scripts/long_thu_evidence.py)
+
+Trên bộ 32 câu, số đường dẫn khớp tăng từ 29 lên 32, gồm mức tăng từ 21/24 lên 24/24 ở các câu nối qua trang. Cả hai cấu hình đều chọn đúng phương án và trang ở 32/32 câu. Bước mới chọn đúng câu chất vấn ở trang 29, ví dụ về danh mộc ở trang 30 và lời cảnh tỉnh ở trang 93. Đây là lượt chấm lại sau khi phân tích ba lỗi trên cùng bộ câu hỏi. Kết quả giữ lại để đo tổng quát hóa trước phân tích lỗi là 29/32.
+
+Các lượt kiểm tra hồi quy dùng cấu hình `layout`, cùng checkpoint và chú giải.
+
+| Tập Long Thư | Khớp đường dẫn trước | Khớp đường dẫn sau | Đúng phương án và trang sau |
+| --- | ---: | ---: | ---: |
+| Bộ 20 câu | 16/20 | 16/20 | 18/20 |
+| Bộ 14 câu | 14/14 | 14/14 | 14/14 |
+| Bộ 16 câu | 16/16 | 16/16 | 16/16 |
+| Bộ 12 câu kèm kiểm toán nguồn | 8/12 | 8/12 | 11/12 |
+
+Cấu hình `scoped` đã công bố ở phần kiểm tra đoạn mở đầu đạt 12/12 trên bộ 12 câu. Kết quả đối chứng TF–IDF trên 32 câu trùng với lượt trước.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -439,7 +456,7 @@ Bộ 20 câu lưu lượt Qwen theo mẫu cũ tại `runs/long-thu-unseen-docume
 
 Các lượt `layout` trước kiểm tra bằng chứng lưu ở `runs/long-thu-unseen-layout-natural/`, `runs/long-thu-fresh-layout/` và `runs/long-thu-generalization-layout/`. Lượt mới lưu ở `runs/long-thu-unseen-layout-grounded-natural/`, `runs/long-thu-fresh-layout-grounded/`, `runs/long-thu-generalization-layout-grounded/` và `runs/long-thu-independent-layout-grounded/`. Mỗi lượt mới ghi cả kết quả trước và sau khi xác minh bản ghi. Chạy kiểm thử bằng `PYTHONPATH=scripts uv run --locked python -m unittest discover -s tests`.
 
-Lượt đầu trên bộ 32 câu lưu ở `runs/long-thu-broad-e02f585-frozen/`. Lượt chấm lại lưu ở `runs/long-thu-broad-layout-clauses-natural/` và đối chứng CPU ở `runs/long-thu-broad-layout-natural-cpu/`.
+Lượt đầu trên bộ 32 câu lưu ở `runs/long-thu-broad-e02f585-frozen/`. Lượt kiểm tra từng vế lưu ở `runs/long-thu-broad-layout-clauses-natural/` và đối chứng CPU ở `runs/long-thu-broad-layout-natural-cpu/`. Lượt xác minh bản ghi dùng hậu tố `-layout-anchor-verified`, kèm `-natural` trên hai bộ 20 và 32 câu. Mỗi lượt lưu cả điểm của `joint_context_qwen_layout_clauses` và `joint_context_qwen_layout_anchor_verified`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

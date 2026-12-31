@@ -16,6 +16,18 @@ CLAUSE_INSTRUCTION = (
     "Xác định đoạn văn có nêu rõ nội dung gợi ý không. "
     "Đối chiếu sự việc và đối tượng, đồng thời nhận cách nói đồng nghĩa trong văn cổ."
 )
+ANCHOR_INSTRUCTION = (
+    "Đoạn sau có chứa đúng chi tiết mà gợi ý mô tả không? Chỉ trả lời yes khi nội dung cụ thể của gợi ý "
+    "được chứng minh trong đoạn. Trùng chủ đề hay trùng vài từ là chưa đủ."
+)
+PARAGRAPH_INSTRUCTION = (
+    "Does the marked Vietnamese record itself express the specific event, claim or question in the query? "
+    "Use the rest of the printed paragraph only to resolve references. Do not credit the record for statements made elsewhere."
+)
+PREFIX_INSTRUCTION = (
+    "Đối chiếu gợi ý với riêng bản ghi được đánh dấu. Dùng đoạn in chỉ để hiểu từ thay thế và tình huống. "
+    "Bản ghi phải chứa chi tiết chính của gợi ý, kể cả khi gợi ý mô tả một ví dụ, lời giải hay câu hỏi."
+)
 
 
 @dataclass(frozen=True)
@@ -68,6 +80,56 @@ def verify_clauses(choices, shortlist, scores, anchor_scores, views, sources):
             choice = {**choice, "record": record}
         revised.append(choice)
     return revised
+
+
+def anchor_checks(view, row, preceding, sources, pages):
+    """Pair the marked record with optional reading context and a masked-record control."""
+    citation, page = sources[row["id"]]
+    anchor = view.reference_paragraph or view.text
+    if view.gloss:
+        anchor += "\nBản dịch của vế này: " + " ".join(view.gloss)
+    paragraph = anchor
+    location = paragraph_location(view.text, (page,), pages)
+    if location is not None and not view.gloss and not view.reference_paragraph:
+        printed = pages[page].paragraphs[location[1]][:1800]
+        paragraph = f"Bản ghi: {anchor}\nĐoạn in chứa bản ghi: {printed}"
+    earlier = []
+    for prior in reversed(preceding):
+        other = sources.get(prior["id"])
+        if other is None or (other[0].work, other[1]) != (citation.work, page):
+            break
+        earlier.append(prior["viet"])
+    prefix = " ".join(reversed(earlier))[-700:]
+    section = row["extra"].get("section_viet") or ""
+    context = f"Mục trong sách: {section}\nPhần trước: {prefix}"
+    return (
+        (ANCHOR_INSTRUCTION, anchor),
+        (PARAGRAPH_INSTRUCTION, paragraph),
+        (PREFIX_INSTRUCTION, f"{context}\nBản ghi: {anchor}"),
+        (PREFIX_INSTRUCTION, f"{context}\nBản ghi: [đã ẩn]"),
+    )
+
+
+def verify_anchor(candidates, scores):
+    """Move the path endpoint only when the marked record adds specific evidence."""
+    selected, *alternatives = candidates
+    if not alternatives:
+        return selected
+    selected_direct, selected_paragraph, selected_prefix, _ = scores[selected]
+    best = selected
+    best_gain = 2
+    for record in alternatives:
+        direct, paragraph, prefix, masked = scores[record]
+        if direct <= 0:
+            continue
+        gain = max(
+            direct - max(0, selected_direct),
+            paragraph - max(0, selected_paragraph),
+            prefix - max(0, selected_prefix, masked),
+        )
+        if gain > best_gain:
+            best, best_gain = record, gain
+    return best
 
 
 def verse_views(layout, scopes, positions, sources):

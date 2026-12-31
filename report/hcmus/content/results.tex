@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 72 & Năm bộ tách theo trang bằng chứng và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 124 & Bảy bộ tách theo trang bằng chứng và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -38,8 +38,8 @@ chủ đề để đổi đáp án đúng. Tập test được ghim cùng mã ch
     lớp chữ PDF giới hạn phạm vi lời dẫn. Chú thích cuối truyện được
     nối về phần kể trong cùng mục. TF--IDF và Qwen gán hai gợi ý vào hai
     đoạn khác nguồn, trong đó một đoạn dẫn cùng nguồn với chủ đề.
-    Khi các đoạn cùng nguồn nằm chung một trang, Qwen chấm riêng
-    lời trích để chọn bằng chứng.
+    Trên cùng nguồn và trang, Qwen chấm riêng bản ghi và kiểm
+    tra mức hỗ trợ của ngữ cảnh khi che bản ghi đó.
   \item \textbf{Mở rộng sang MetaQA.} Suy ra nhãn chuỗi quan hệ từ
     1.800 câu train thuộc 150 mẫu đã che tên phim. Hop ngược nối người
     với các phim khác phim chủ đề. So sánh duyệt đầy đủ với beam
@@ -167,16 +167,17 @@ việc ông cất lời hỏi.
 
 Trên mẫu 20 câu, chỉ mục theo phạm vi in nâng độ phủ cạnh nguồn
 từ 2/20 lên 20/20. Xác minh từng vế gợi ý nâng điểm đường dẫn
-lên 16/20 và giữ đúng 18/20 trang. Trên tập 32 câu từ 23 trang mới, Qwen chọn
-đúng cả 32 trang và khớp đường dẫn ở 29/32 câu, gồm 21/24 câu nối
-qua trang. TF--IDF có ngữ cảnh khớp đường dẫn ở 6/32 câu.
+lên 16/20 và giữ đúng 18/20 trang. Trên tập 32 câu từ 23 trang mới,
+lượt đầu khớp 29/32 đường dẫn và cả 32 trang. Sau khi phân tích lỗi,
+xác minh riêng bản ghi nâng lượt chấm lại lên 32/32, gồm 24/24 câu
+nối qua trang. TF--IDF có ngữ cảnh khớp 6/32 đường dẫn.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
 hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
-gán nguồn cho cả mục, kệ và truyện. Lỗi trên tập 32 câu nằm ở
-chọn bản ghi, dù cả ba trường hợp đều đúng trang.
+gán nguồn cho cả mục, kệ và truyện. Chấm riêng bản ghi giúp định vị
+câu chứa bằng chứng. Điểm tổng quát trên tập 32 câu là kết quả lượt đầu.
 
 \textbf{Nguồn và mã thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

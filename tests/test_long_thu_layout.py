@@ -2,7 +2,7 @@ import unittest
 from itertools import groupby
 
 from cv18_qa import normalized
-from long_thu_evidence import EvidenceView, clue_clauses, evidence_views, verify_clauses
+from long_thu_evidence import EvidenceView, anchor_checks, clue_clauses, evidence_views, verify_anchor, verify_clauses
 from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
 from long_thu_transfer import ground_layout_evidence, localize_layout_evidence
@@ -24,6 +24,32 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_anchor_context_stays_within_the_source_and_masks_only_the_record(self):
+        first = Citation("Một mục", "", 0, 0, False)
+        other = Citation("Mục khác", "", 0, 0, False)
+        rows = [
+            record("different", "Đoạn nguồn khác.", 1, other.work),
+            record("prior", "Người đi xa,", 1, first.work),
+            record("anchor", "tìm chỗ trú.", 1, first.work),
+        ]
+        pages = {1: page(("Người đi xa, tìm chỗ trú.", 0, 1))}
+        sources = {"different": (other, 1), "prior": (first, 1), "anchor": (first, 1)}
+        checks = anchor_checks(EvidenceView("tìm chỗ trú."), rows[-1], rows[:-1], sources, pages)
+        self.assertEqual(checks[0][1], "tìm chỗ trú.")
+        self.assertIn("Người đi xa,", checks[2][1])
+        self.assertNotIn("nguồn khác", checks[2][1])
+        self.assertEqual(checks[3][1], checks[2][1].replace("tìm chỗ trú.", "[đã ẩn]"))
+
+    def test_anchor_verification_requires_evidence_beyond_the_context(self):
+        scores = {
+            "lead": (1.0, 3.5, 0.5, -5.0),
+            "fragment": (-1.0, 7.0, 8.0, 0.0),
+            "echo": (1.0, 3.5, 6.0, 5.0),
+        }
+        self.assertEqual(verify_anchor(list(scores), scores), "lead")
+        scores["answer"] = (0.5, 2.5, 5.5, 0.5)
+        self.assertEqual(verify_anchor(list(scores), scores), "answer")
+
     def test_clause_split_keeps_two_readable_parts(self):
         self.assertEqual(
             clue_clauses("người đi tìm hạt giống và người sửa lại cổng làng"),

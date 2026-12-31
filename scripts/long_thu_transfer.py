@@ -14,7 +14,9 @@ from pathlib import Path
 from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribution
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
-from long_thu_evidence import CLAUSE_INSTRUCTION, clause_document, clue_clauses, evidence_views, verify_clauses
+from long_thu_evidence import (
+    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, evidence_views, verify_anchor, verify_clauses,
+)
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
     ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, paragraph_location,
@@ -30,6 +32,7 @@ DEVELOPMENT = Path("data/long-thu-transfer.tsv")
 TEST = Path("data/long-thu-test.tsv")
 TEST_LOCK = Path("data/long-thu-test-lock.json")
 ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
+LAYOUT_VERIFIED_METHOD = "joint_context_qwen_layout_anchor_verified"
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -489,58 +492,99 @@ def ground_layout_evidence(linked, sources, views, anchor_ranks, support):
     return ranked, {**linked, "choices": choices}
 
 
-def evaluate_clause_verification(traces, views, sources, graph, labels, records, locators, checkpoint):
-    """Check compound cues on the grounded shortlist in one reranker batch."""
+def evaluate_layout_verification(
+    traces, views, sources, graph, labels, records, locators, rows, page_texts, checkpoint,
+):
+    """Verify clause coverage, then localize the evidence record within the chosen source and page."""
     grounded = "joint_context_qwen_layout_grounded"
-    method = "joint_context_qwen_layout_clauses"
-    examples = {}
+    clauses = "joint_context_qwen_layout_clauses"
+    compound, anchor_pairs, shortlists = {}, {}, []
     for row in traces:
+        shortlist = {}
+        shortlists.append(shortlist)
         if grounded not in row["linked_records"]:
             continue
         for choice in row["choices"]:
-            cue = choice["text"]
-            if not (parts := clue_clauses(cue)):
-                continue
-            for record in row["retrieved"][grounded][choice["label"]]:
-                examples[cue, record] = parts
+            cue, label = choice["text"], choice["label"]
+            selected = row["linked_records"][grounded][label]
+            citation, page = sources[selected]
+            candidates = row["retrieved"][grounded][label]
+            same_page = [
+                item for item in candidates
+                if sources[item][0].work == citation.work and sources[item][1] == page
+            ]
+            shortlist[label] = same_page
+            if len(same_page) > 1:
+                anchor_pairs.update(dict.fromkeys((cue, item) for item in same_page))
+            if parts := clue_clauses(cue):
+                compound.update({(cue, record): parts for record in candidates})
+
     def prompts(include_continuation):
-        for (_, record), parts in examples.items():
+        for (_, record), parts in compound.items():
             if include_continuation or views[record].continuation:
                 document = clause_document(views[record], include_continuation=include_continuation)
                 yield from ((CLAUSE_INSTRUCTION, part, document) for part in parts)
 
-    support, anchor_support = defaultdict(dict), defaultdict(dict)
-    if examples:
-        logits = iter(score_compatibility(chain(prompts(True), prompts(False)), checkpoint, 32))
-        for (cue, record), parts in examples.items():
+    anchors = {record for _, record in anchor_pairs}
+    checks = {
+        row["id"]: anchor_checks(
+            views[row["id"]], row, rows[max(0, index - 4):index], sources, page_texts,
+        )
+        for index, row in enumerate(rows) if row["id"] in anchors
+    }
+    anchor_prompts = (
+        (instruction, cue, document)
+        for cue, record in anchor_pairs for instruction, document in checks[record]
+    )
+    support, clause_anchors, anchor_scores = defaultdict(dict), defaultdict(dict), defaultdict(dict)
+    if compound or anchor_pairs:
+        logits = iter(score_compatibility(chain(prompts(True), prompts(False), anchor_prompts), checkpoint, 32))
+        for (cue, record), parts in compound.items():
             support[cue][record] = tuple(islice(logits, len(parts)))
-        for (cue, record), parts in examples.items():
+        for (cue, record), parts in compound.items():
             if views[record].continuation:
-                anchor_support[cue][record] = tuple(islice(logits, len(parts)))
-    for row in traces:
-        row["retrieved"][method] = row["retrieved"][grounded]
-        row["methods"][method] = row["methods"][grounded]
+                clause_anchors[cue][record] = tuple(islice(logits, len(parts)))
+        for cue, record in anchor_pairs:
+            anchor_scores[cue][record] = tuple(islice(logits, len(checks[record])))
+    for row, shortlist in zip(traces, shortlists, strict=True):
+        for method in (clauses, LAYOUT_VERIFIED_METHOD):
+            row["methods"][method] = row["methods"][grounded]
+            row["retrieved"][method] = row["retrieved"][grounded]
         if grounded not in row["linked_records"]:
             continue
         choices = [
             {**choice, "record": row["linked_records"][grounded][choice["label"]]}
             for choice in row["choices"]
         ]
-        revised = verify_clauses(choices, row["retrieved"][grounded], support, anchor_support, views, sources)
-        row["linked_records"][method] = {choice["label"]: choice["record"] for choice in revised}
-        if revised == choices:
-            continue
-        linked = {**row, "choices": revised}
-        choice, path = graph_choice(linked, row["topic"], graph)
-        result = prediction(linked, choice, path, graph, labels, records, locators)
-        score_layout_prediction(result, row, path, sources)
-        row["methods"][method] = result
-        row["retrieved"][method] = {
-            item["label"]: [item["record"], *(
-                record for record in row["retrieved"][grounded][item["label"]] if record != item["record"]
-            )][:5]
-            for item in revised
-        }
+        revised = verify_clauses(choices, shortlist, support, clause_anchors, views, sources)
+        save_layout_revision(row, grounded, clauses, choices, revised, graph, labels, records, locators, sources)
+        verified = []
+        for item in revised:
+            selected = item["record"]
+            candidates = [selected, *(other for other in shortlist[item["label"]] if other != selected)]
+            verified.append({**item, "record": verify_anchor(candidates, anchor_scores.get(item["text"], {}))})
+        save_layout_revision(
+            row, clauses, LAYOUT_VERIFIED_METHOD, revised, verified, graph, labels, records, locators, sources,
+        )
+
+
+def save_layout_revision(row, previous_method, method, choices, revised, graph, labels, records, locators, sources):
+    row["linked_records"][method] = {choice["label"]: choice["record"] for choice in revised}
+    row["methods"][method] = row["methods"][previous_method]
+    row["retrieved"][method] = row["retrieved"][previous_method]
+    if revised == choices:
+        return
+    linked = {**row, "choices": revised}
+    choice, path = graph_choice(linked, row["topic"], graph)
+    result = prediction(linked, choice, path, graph, labels, records, locators)
+    score_layout_prediction(result, row, path, sources)
+    row["methods"][method] = result
+    row["retrieved"][method] = {
+        item["label"]: [item["record"], *(
+            record for record in row["retrieved"][previous_method][item["label"]] if record != item["record"]
+        )][:5]
+        for item in revised
+    }
 
 
 def score_layout_prediction(result, row, path, sources):
@@ -934,7 +978,9 @@ def run(args):
         traces.append({**row, "retrieved": ranked, "linked_records": linked_records, "methods": methods})
 
     if args.llm and use_layout:
-        evaluate_clause_verification(traces, views, sources, graph, labels, records, locators, args.checkpoint)
+        evaluate_layout_verification(
+            traces, views, sources, graph, labels, records, locators, rows, page_texts, args.checkpoint,
+        )
 
     outcomes = {}
     for method in traces[0]["methods"]:

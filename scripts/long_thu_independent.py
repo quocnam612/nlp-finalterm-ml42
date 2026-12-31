@@ -101,7 +101,7 @@ def main():
     if args.output is None:
         suffix = {"extended": "", "scoped": "-scoped-opening"}.get(args.attribution, f"-{args.attribution}")
         if args.attribution == LAYOUT_MODE:
-            suffix += "-grounded" if args.llm else "-cpu"
+            suffix += "-anchor-verified" if args.llm else "-cpu"
         args.output = Path(f"runs/long-thu-independent{suffix}")
 
     frozen = json.loads(LOCK.read_text(encoding="utf-8"))
