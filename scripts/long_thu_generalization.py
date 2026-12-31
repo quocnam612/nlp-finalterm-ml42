@@ -17,7 +17,7 @@ from long_thu_independent import (
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import LOCAL_REFERENCE_MODES, paragraph_location, read_page_texts
 from long_thu_transfer import (
-    BOOK, DEVELOPMENT, LAYOUT_RECOVERY_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
+    BOOK, DEVELOPMENT, LAYOUT_PRECEDING_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
     run, sha256, validate_test_lock,
 )
 
@@ -41,6 +41,9 @@ EXTENDED_FILES = (EXTENDED_ANNOTATIONS, BROAD_LOCK)
 DIVERSE_ANNOTATIONS = Path("data/long-thu-diverse-64.tsv")
 DIVERSE_LOCK = Path("data/long-thu-diverse-64-lock.json")
 DIVERSE_FILES = (DIVERSE_ANNOTATIONS, EXTENDED_LOCK)
+BOUNDARY_ANNOTATIONS = Path("data/long-thu-boundary-32.tsv")
+BOUNDARY_LOCK = Path("data/long-thu-boundary-32-lock.json")
+BOUNDARY_FILES = (BOUNDARY_ANNOTATIONS, DIVERSE_LOCK)
 
 
 def validate_generalization(annotations, records, page_layers, previous=PREVIOUS, *, shared_pages=False, shared_anchors=False):
@@ -132,6 +135,7 @@ def main():
         "broad": (BROAD_ANNOTATIONS, BROAD_LOCK, BROAD_FILES, LAYOUT_MODE),
         "extended-50": (EXTENDED_ANNOTATIONS, EXTENDED_LOCK, EXTENDED_FILES, LAYOUT_MODE),
         "diverse-64": (DIVERSE_ANNOTATIONS, DIVERSE_LOCK, DIVERSE_FILES, LAYOUT_MODE),
+        "boundary-32": (BOUNDARY_ANNOTATIONS, BOUNDARY_LOCK, BOUNDARY_FILES, LAYOUT_MODE),
     }
     parser.add_argument("--dataset", choices=tuple(datasets), default="generalization")
     parser.add_argument("--question-wording", choices=("original", "natural"))
@@ -157,7 +161,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        suffix += "-role-recovery"
+        suffix += "-preceding-verified"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     if args.question_wording == "natural":
@@ -175,8 +179,8 @@ def main():
     validate_test_lock(args)
     records = {row["id"]: row for row in corpus_rows(args.corpus) if row["book"] == BOOK}
     annotations = read_annotations(args.annotations)
-    diverse = args.dataset == "diverse-64"
-    extended = args.dataset in ("extended-50", "diverse-64")
+    diverse = args.dataset in ("diverse-64", "boundary-32")
+    extended = diverse or args.dataset == "extended-50"
     pages, used_works = validate_generalization(
         annotations, records, read_page_texts(args.page_text, PDF), previous,
         shared_pages=extended, shared_anchors=diverse,
@@ -188,7 +192,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        method = LAYOUT_RECOVERY_METHOD
+        method = LAYOUT_PRECEDING_METHOD
     if extended:
         previous_rows = [annotation for file in previous for annotation in read_annotations(file)]
         _, previous_pages = evidence_locations(previous_rows, records)
@@ -223,6 +227,17 @@ def main():
             genre: cohort([row for row in rows if target_groups[row["path"][-1][0]] == genre], method)
             for genre in sorted(set(target_groups.values()))
         }
+    if args.dataset == "boundary-32":
+        metrics["cohorts"]["same_page_distractor"] = cohort(
+            [
+                row for row in rows if not row["same_page_as_topic"]
+                and any(
+                    candidate["page"] == row["pdf_evidence"][0]["page"]
+                    for candidate in row["pdf_evidence"][1:]
+                )
+            ],
+            method,
+        )
     args.output.mkdir(parents=True, exist_ok=True)
     summary = json.dumps(metrics, indent=2, ensure_ascii=False) + "\n"
     (args.output / "metrics.json").write_text(summary, encoding="utf-8")

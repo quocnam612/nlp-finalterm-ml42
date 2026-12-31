@@ -1,9 +1,9 @@
 {
   "files": {
-    "scripts/long_thu_transfer.py": "0fe55455133e3d75b974e93e824ac31a8749e76d1e5bae3ffd26fb208c9dd8b2",
+    "scripts/long_thu_transfer.py": "31cfa4a84fdb7bd4814eee156b21cb2219db7ae400f19c86318c3d8361d5331d",
     "scripts/long_thu_sources.py": "cafc76175464ea81d85847b82302d66b02a7e2ae6ac25ff0d544827d5c286bc1",
     "scripts/long_thu_layout.py": "79f87ee78f98013be2c69f2e4b018b4fa55fc68e40c30c6a069351c81ddc1172",
-    "scripts/long_thu_evidence.py": "cd9cbd5822b99c09f2b966c1d461439ae882b5ea7c360058aef6629e6b6e292e"
+    "scripts/long_thu_evidence.py": "3017322ceee845bca31844a04da9ed46bff7a032a07347e5293e4b60433a67ac"
   },
   "page_text_sha256": "24158bcd73fe3f26bbb888b2055dc0529a8b0d1fe9fdfd5f8be56ac5f9361689"
 }

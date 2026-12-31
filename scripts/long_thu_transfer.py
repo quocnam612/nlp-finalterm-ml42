@@ -17,7 +17,8 @@ from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
     CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain, evidence_views,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
-    PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION, speech_context, speech_gain, speech_role,
+    PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
+    preceding_comparison, preceding_documents, preceding_gain, speech_context, speech_gain, speech_role,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
@@ -38,6 +39,7 @@ LAYOUT_VERIFIED_METHOD = "joint_context_qwen_layout_anchor_verified"
 LAYOUT_PAGE_METHOD = "joint_context_qwen_layout_page_verified"
 LAYOUT_CONTRAST_METHOD = "joint_context_qwen_layout_contrast_verified"
 LAYOUT_RECOVERY_METHOD = "joint_context_qwen_layout_role_recovery"
+LAYOUT_PRECEDING_METHOD = "joint_context_qwen_layout_preceding_verified"
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -646,6 +648,7 @@ def evaluate_layout_verification(
         )
 
     evaluate_role_recovery(traces, rows, sources, views, evidence_ranks, graph, labels, records, locators, checkpoint)
+    evaluate_preceding_verification(traces, rows, sources, views, graph, labels, records, locators, checkpoint)
 
 
 def evaluate_role_recovery(traces, rows, sources, views, ranks, graph, labels, records, locators, checkpoint):
@@ -701,6 +704,65 @@ def evaluate_role_recovery(traces, rows, sources, views, ranks, graph, labels, r
             cue, selected = item["text"], item["record"]
             ranked = candidates.get((row["id"], item["label"]), ())
             gains = {record: speech_gain(support[cue, selected], support[cue, record]) for record in ranked}
+            best = max(gains, key=gains.get, default=selected)
+            revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
+def evaluate_preceding_verification(traces, rows, sources, views, graph, labels, records, locators, checkpoint):
+    """Check that the chosen record contributes the requested detail when read in order."""
+    previous, method = LAYOUT_RECOVERY_METHOD, LAYOUT_PRECEDING_METHOD
+    comparisons, pairs = {}, {}
+    for row in traces:
+        linked = row["linked_records"].get(previous, {})
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = linked.get(label)
+            if selected is None:
+                continue
+            for candidate in row["retrieved"][previous][label]:
+                if candidate == selected:
+                    continue
+                comparison = preceding_comparison(
+                    cue, views[selected], views[candidate], sources[selected], sources[candidate],
+                )
+                if comparison:
+                    comparisons.setdefault((cue, selected), {})[candidate] = comparison
+                    pairs.setdefault((cue, selected), None)
+                    pairs.setdefault((cue, candidate), None)
+    candidate_ids = {record for _, record in pairs}
+    documents = {
+        row["id"]: preceding_documents(views[row["id"]], row["id"], rows[max(0, index - 8):index], sources)
+        for index, row in enumerate(rows) if row["id"] in candidate_ids
+    }
+
+    def prompts():
+        for cue, record in pairs:
+            anchor, full, masked = documents[record]
+            for instruction in PRECEDING_INSTRUCTIONS:
+                yield instruction, cue, full
+                yield instruction, cue, masked
+            yield PROPOSITION_INSTRUCTION, cue, anchor
+
+    scores = {}
+    if pairs:
+        logits = iter(score_compatibility(prompts(), checkpoint, 32))
+        scores = {key: tuple(islice(logits, 2 * len(PRECEDING_INSTRUCTIONS) + 1)) for key in pairs}
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [
+            {**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]
+        ]
+        revised = []
+        for item in choices:
+            cue, selected = item["text"], item["record"]
+            gains = {
+                record: preceding_gain(comparison, scores[cue, selected], scores[cue, record])
+                for record, comparison in comparisons.get((cue, selected), {}).items()
+            }
             best = max(gains, key=gains.get, default=selected)
             revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)

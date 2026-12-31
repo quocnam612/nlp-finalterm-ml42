@@ -4,7 +4,8 @@ from itertools import groupby
 from cv18_qa import normalized
 from long_thu_evidence import (
     EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, evidence_views, ordered_details, ordered_evidence_checks,
-    prefer_aligned_verse, speech_gain, speech_role, verify_anchor, verify_clauses, verify_ordered_page,
+    preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, speech_gain, speech_role,
+    verify_anchor, verify_clauses, verify_ordered_page,
 )
 from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
@@ -27,6 +28,30 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_preceding_context_stops_at_the_source_boundary_and_masks_only_the_record(self):
+        source = Citation("Bài kệ", "", 0, 0, False)
+        other = Citation("Bài khác", "", 0, 0, False)
+        view = EvidenceView("Hai người cùng chung việc.", role="Vế trong bài")
+        prior = [
+            record("unrelated", "Ở mục khác.", 1, other.work),
+            record("first", "Một người làm ra,", 1, source.work),
+            record("second", "một người đi mua,", 2, source.work),
+        ]
+        sources = {"unrelated": (other, 1), "first": (source, 1), "second": (source, 2), "third": (source, 2)}
+        anchor, full, masked = preceding_documents(view, "third", prior, sources)
+        self.assertIn("Một người làm ra, một người đi mua,", full)
+        self.assertNotIn("Ở mục khác.", full)
+        self.assertEqual(full.replace(anchor, "[đã ẩn]"), masked)
+        self.assertIsNone(preceding_comparison(
+            "vế kệ nói về hai người", view, view, sources["third"], sources["unrelated"],
+        ))
+
+    def test_preceding_scores_require_the_marked_record_to_contribute(self):
+        current = (1, 0, 1, 0, 1, 0, 1)
+        self.assertGreater(preceding_gain("verse", current, (5, 0, 5, 0, 5, 0, -1)), 0)
+        self.assertLessEqual(preceding_gain("verse", current, (5, 5, 5, 5, 5, 5, 2)), 0)
+        self.assertEqual(preceding_gain("adjacent_page", current, (5, 0, 5, 0, 5, 0, -1)), 0)
+
     def test_speech_recovery_checks_role_and_semantic_support(self):
         marker = speech_role("lời sám hối của người từng làm hại sinh vật")
         self.assertIsNotNone(marker.search(normalized("Kế sám hối phát lời đại nguyện")))

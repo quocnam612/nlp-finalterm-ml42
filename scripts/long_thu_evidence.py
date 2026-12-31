@@ -301,6 +301,94 @@ def speech_gain(current, alternative):
     return max(direct - max(0, current[0]), context - max(0, current[1]) - 1)
 
 
+VERSE_RECORD_CUE = re.compile(r"^(?:vế|dòng (?:kệ|thơ)|câu kệ)\b")
+COLLECTIVE_CUE = re.compile(r"\b(?:cả|cùng|đều|mỗi)\b")
+COLLECTIVE_REFERENCE = re.compile(
+    r"^(?:(?:song|mà|vậy|nay) )?(?:(?:hai|ba|bốn|năm|sáu|các|những) \w+ (?:này|ấy|kia)|(?:cả|cùng|đều))\b"
+)
+PRECEDING_INSTRUCTIONS = (
+    "Does the marked Vietnamese record express the specific action, relationship, or claim asked for? "
+    "Read the preceding lines to resolve references and identify parallel clauses. "
+    "Only the marked record can establish the key detail.",
+    "Đối chiếu riêng bản ghi với gợi ý. Phần trước chỉ để xác định các đối tượng đã được nhắc đến. "
+    "Chọn đúng câu nêu nhận xét, hành động hoặc kết quả cụ thể được mô tả, "
+    "kể cả khi câu dùng từ hồi chỉ hay diễn đạt cổ.",
+    "Does the marked line assert the whole proposition in the query, including the relationship between "
+    "the named entities? A preceding example, an introduction, a related claim, or the converse of "
+    "the requested relationship is insufficient.",
+)
+PRECEDING_LABELS = {
+    "Lời dẫn trước bài": "Lời dẫn trước bài",
+    "Vế trong bài": "Dòng kệ",
+    "Dòng mở đầu của bài": "Dòng kệ",
+    "Bản dịch": "Dòng dịch",
+}
+
+
+def preceding_comparison(cue, current, alternative, current_source, alternative_source):
+    """Choose comparisons with identifiable boundaries in the printed source."""
+    source, page = current_source
+    other, other_page = alternative_source
+    if source.work != other.work:
+        return None
+    cue = normalized(cue)
+    if page == other_page:
+        if (
+            VERSE_RECORD_CUE.match(cue) and alternative.role in VERSE_LINE_ROLES
+            and (current.role in VERSE_LINE_ROLES or current.role == "Lời dẫn trước bài")
+        ):
+            return "verse"
+        if (
+            source.kind == other.kind == "continued_passage" and COLLECTIVE_CUE.search(cue)
+            and COLLECTIVE_REFERENCE.match(normalized(alternative.text))
+        ):
+            return "collective_reference"
+    if abs(page - other_page) == 1 and not current.role and not alternative.role and not alternative.reference_paragraph:
+        return "adjacent_page"
+    return None
+
+
+def preceding_documents(view, record, preceding, sources):
+    """Mark the candidate and keep its earlier text fixed in a masked comparison."""
+    source, page = sources[record]
+    earlier = []
+    for row in reversed(preceding):
+        if not row["viet"].strip():
+            continue
+        other = sources.get(row["id"])
+        if other is None or other[0].work != source.work or other[1] not in (page - 1, page):
+            break
+        earlier.append(row["viet"])
+        if len(earlier) == 4:
+            break
+    prefix = " ".join(reversed(earlier))[-700:]
+    anchor = view.text
+    if view.gloss:
+        anchor += "\nDịch dòng tương ứng: " + " ".join(view.gloss)
+    context = f"Phần trước: {prefix}\n{PRECEDING_LABELS.get(view.role, 'Bản ghi cần đối chiếu')}: "
+    return anchor, context + anchor, context + "[đã ẩn]"
+
+
+def preceding_gain(comparison, current, alternative):
+    """Measure better support for the marked words relative to background alone."""
+    differences = [
+        alternative[index] - max(0, current[index], alternative[index + 1])
+        for index in (0, 2, 4)
+    ]
+    if comparison == "verse":
+        return min(differences[0], differences[2]) - 1
+    if alternative[-1] <= 0:
+        return 0
+    if comparison == "adjacent_page":
+        return min(differences[0] - 1, differences[1] - 2.5)
+    if min(alternative[index] - current[index] for index in (0, 2, 4)) <= -1:
+        return 0
+    return min(
+        alternative[index] - alternative[index + 1] - max(0, current[index] - current[index + 1])
+        for index in (0, 2, 4)
+    ) - 1
+
+
 def verse_views(layout, scopes, positions, sources):
     """Describe each verse record and pair gloss lines only in a balanced printed block."""
     by_work = defaultdict(list)
