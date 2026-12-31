@@ -461,6 +461,32 @@ Qwen có bản ghi chuẩn trong năm ứng viên cuối ở 61/64 câu. Bốn l
 
 Hệ thống trả **A, trang 80**. Đoạn dẫn ở trang 56 cho biết nguồn là *truyện ông Phòng Chữ*. Cạnh trích dẫn nối nguồn này với bản ghi mở đầu “Ông Phòng Chữ chết giấc, hồn xuống dưới Âm phủ ra mắt vua Diêm La”, và cạnh cuối trả vị trí PDF. Gợi ý B thuộc mục *Thiệu An Phủ niệm Phật thoát nạn* ở trang 122.
 
+### Đọc phần đứng trước bản ghi
+
+Các gợi ý về vế kệ, lời dẫn chiếu đến một nhóm đã nêu và hai đoạn ở trang liền kề cần phân biệt nội dung mà từng bản ghi thực sự phát biểu. Bước mới chấm riêng bản ghi được đánh dấu với tối đa bốn bản ghi đứng trước trong cùng nguồn. Bản sao dùng làm đối chứng che bản ghi đích và giữ phần đứng trước. Hệ thống so điểm có và không có bản ghi để kiểm tra mệnh đề mà bản ghi đóng góp, rồi chỉ thay đoạn khi được mô hình xác nhận đủ mạnh. [Mã xác minh](../scripts/long_thu_evidence.py)
+
+Chấm lại bộ 64 câu với cùng checkpoint, điểm đường dẫn tăng từ 57/64 lên 61/64, và điểm phương án và trang từ 60/64 lên 61/64. Ba bản ghi được sửa ở cùng trang và một câu chuyển đáp án từ trang 92 sang 91. Trong ví dụ về Kinh Kim Cang, các dòng trước giải thích “ba tâm này” là quá khứ, hiện tại và vị lai. Bản ghi đích là câu xếp cả ba vào vọng tưởng. Hai vế kệ được sửa gồm câu nhắc niệm A Di Đà sau lời nói về phước và huệ, và câu nêu người mua và người giết cùng mang nghiệp. Cả bốn bản ghi chuẩn đều đã có trong năm ứng viên. Ba lỗi còn lại thiếu bản ghi chuẩn trong danh sách này.
+
+Chạy lại bước xác minh mới trên các danh sách ứng viên đã lưu của ba bộ cũ giữ nguyên kết quả 20/20, 32/32 và 48/50 đường dẫn.
+
+### Bộ 32 câu qua ranh giới trang
+
+Bộ mới gồm 16 cặp A/B từ 16 nguồn trên 22 trang của cùng ấn bản. Có 24 câu cần nối qua trang. Trong số đó, 12 câu có phương án nhiễu nằm ngay trên trang của đoạn chủ đề. Bản ghi chủ đề, bản ghi đích và các đoạn in chứa trích đoạn tách khỏi các chú giải trước. Có thể dùng lại trang PDF hoặc dấu ghi nguồn. Mỗi câu giữ yêu cầu trả đúng phương án, trang và cả ba cạnh bằng chứng. [Chú giải](../data/long-thu-boundary-32.tsv) · [Manifest](../data/long-thu-boundary-32-lock.json)
+
+Pipeline và chú giải được khóa tại commit `6a38af3` trước lượt đầu. Đối chứng chỉ được cấp trang của hai ứng viên và chọn ứng viên cùng trang với đoạn chủ đề trả đúng 8 câu, trả sai 12 câu và từ chối 12 câu. Bộ kiểm thử mã đạt 18/18.
+
+| Cấu hình trên bộ 32 câu mới | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: |
+| TF–IDF theo bản ghi | 29/32 | 23/32 |
+| TF–IDF có ngữ cảnh | 32/32 | 9/32 |
+| Qwen trước bước kiểm tra phần đứng trước | 32/32 | 30/32 |
+| Qwen có bước kiểm tra phần đứng trước | **32/32** | **30/32** |
+| Cấp đúng mã ứng viên, dùng cạnh tự trích | 32/32 | 32/32 |
+
+Pipeline khớp 22/24 đường dẫn nối qua trang và 8/8 đường dẫn cùng trang. Nhóm 12 câu có phương án nhiễu trên trang chủ đề đạt 12/12 phương án và trang, với 11/12 đường dẫn. Bước mới giữ nguyên dự đoán của cấu hình trước trên bộ này. Mức tăng bốn đường dẫn do bước mới được đo khi chấm lại bộ 64 câu.
+
+Hai lỗi đều ở cặp 11. Câu 11-A chọn lời dẫn của Lão Tử ở trang 136 thay cho vế sau nêu lòng từ đứng đầu. Bản ghi chuẩn vẫn nằm trong năm ứng viên. Câu 11-B chọn câu nói về tu phước riêng ở trang 135 trong khi gợi ý hỏi kết quả của việc tu phước và tu huệ. Bản ghi chuẩn vắng mặt trong năm ứng viên.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -527,6 +553,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset extended-50 --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset diverse-64 --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset boundary-32 --llm
 uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
   --attribution layout --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
@@ -547,6 +575,8 @@ Lượt đối chiếu qua trang trên bộ 20 câu nằm ở `runs/long-thu-uns
 Các lượt có bước phân biệt bản ghi dùng hậu tố `-layout-contrast-verified`. Kết quả đầu tiên của bộ 50 câu nằm ở `runs/long-thu-extended-50-layout-contrast-verified-natural/`.
 
 Các lượt truy xuất lại theo loại lời dẫn dùng hậu tố `-layout-role-recovery`, kèm `-natural` cho bộ 64 câu. Chỉ số `joint_context_qwen_layout_role_recovery` ghi kết quả sau bước mới.
+
+Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-boundary-32-layout-preceding-verified-natural/`. Chỉ số chính của cấu hình này là `joint_context_qwen_layout_preceding_verified`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

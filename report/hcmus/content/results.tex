@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 238 & Chín bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 270 & Mười bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -167,16 +167,20 @@ các vế kệ gần nghĩa và hai vế của phép ví nâng lượt chấm l�
 
 Bộ 50 câu đạt 46/50 đường dẫn ở lượt đầu và 48/50 sau khi tìm lại
 lời sám hối và lời cổ. Bộ 64 câu gồm văn xuôi, truyện, lời trích và
-kệ, đạt 60/64 trang và 57/64 đường dẫn ở lượt đầu. TF--IDF theo bản
-ghi khớp 47/64. Qwen khớp 28/31 câu nối qua trang. Một câu nối lời
-dẫn ở trang 56 với đầu truyện ông Phòng Chữ ở trang 80.
+kệ. TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64 ở lượt đầu.
+Kiểm tra phần đứng trước bản ghi đưa lượt chấm lại lên 61/64,
+gồm 29/31 câu nối qua trang.
+
+Bộ 32 câu có 24 câu nối qua trang. Lượt đầu đạt 32/32 trang,
+30/32 đường dẫn và 11/12 đường dẫn với ứng viên nhiễu cùng trang
+chủ đề. Đối chứng chọn theo trang trả sai cả 12 câu trong nhóm đó.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
 hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
-gán nguồn cho cả mục, kệ và truyện. Trên bộ 64 câu, ba trong bảy
-lỗi thiếu bản ghi đúng ở năm ứng viên cuối.
+gán nguồn cho cả mục, kệ và truyện. Cả ba lỗi còn lại trên bộ 64 câu
+đều thiếu bản ghi đúng ở năm ứng viên cuối.
 
 \textbf{Nguồn và mã thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
