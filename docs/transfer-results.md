@@ -537,6 +537,14 @@ Câu 01-B đổi từ A sang B với bản ghi “muốn được trường th�
 
 Trên bộ 32 câu qua ranh giới trang trước đó, chạy lại toàn bộ pipeline với cùng checkpoint cho 32/32 phương án, trang và đường dẫn. Cả 32 dự đoán và các bản ghi được gán cho hai phương án trùng với cấu hình trước bước tìm lại. Lượt kiểm tra này lưu tại `runs/long-thu-boundary-32-layout-candidate-recovery-natural/`.
 
+#### Kiểm tra thứ tự và vai trò của bản ghi trong cùng trang
+
+Với gợi ý có vế dẫn “sau khi nói…”, bước cuối chấm riêng phần nội dung cần tìm và phần bối cảnh. Hệ thống chuyển sang bản ghi liền sau khi bản ghi đó hỗ trợ nội dung chính tốt hơn, còn bản ghi trước hỗ trợ bối cảnh tốt hơn. Ở trang 23, câu về vui buồn ở cõi này tạo bối cảnh cho câu ngay sau về niềm vui kéo dài ở cõi kia.
+
+Với gợi ý yêu cầu tìm lời nguyện, nếu bản ghi đang chọn mở đầu bằng dấu hiệu trả lời và cùng ý nguyện đã được nêu trước câu hỏi, hệ thống ưu tiên lần nêu trước khi Qwen xác nhận cả hai đoạn diễn đạt lời nguyện với mức hỗ trợ gần nhau. Ở trang 54, đoạn trong phần trình bày và đoạn trong lời đáp đều nói sẽ trở lại giúp người thân và người oán sau khi đắc đạo. Chú giải chọn đoạn trong phần trình bày.
+
+Trên cùng bộ 32 câu và checkpoint, bước này nâng số đường dẫn khớp chú giải từ 30/32 lên **32/32**. Phương án và trang vẫn đúng ở cả 32 câu. Bản ghi đích đổi ở 03-A và 07-A. Cùng hai gợi ý đó xuất hiện dưới dạng phương án nhiễu ở 03-B và 07-B, nên các liên kết nhiễu cũng được cập nhật và đường dẫn trả lời giữ nguyên. Mốc lượt đầu của bộ vẫn là 28/32 đường dẫn.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -632,7 +640,7 @@ Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-
 
 Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
 
-Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt chấm lại lưu tại `runs/long-thu-matched-32-candidate-recovery/` và ghi cả điểm của cấu hình trước lẫn sau bước tìm thêm ứng viên.
+Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt tìm thêm ứng viên lưu tại `runs/long-thu-matched-32-candidate-recovery/`. Lệnh hiện tại lưu lượt kiểm tra thứ tự và vai trò tại `runs/long-thu-matched-32-discourse-verified/`, kèm điểm của các bước trước đó.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
