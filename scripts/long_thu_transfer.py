@@ -14,7 +14,7 @@ from pathlib import Path
 from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribution
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
-from long_thu_evidence import evidence_views
+from long_thu_evidence import CLAUSE_INSTRUCTION, clause_document, clue_clauses, evidence_views, verify_clauses
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
     ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, paragraph_location,
@@ -489,6 +489,74 @@ def ground_layout_evidence(linked, sources, views, anchor_ranks, support):
     return ranked, {**linked, "choices": choices}
 
 
+def evaluate_clause_verification(traces, views, sources, graph, labels, records, locators, checkpoint):
+    """Check compound cues on the grounded shortlist in one reranker batch."""
+    grounded = "joint_context_qwen_layout_grounded"
+    method = "joint_context_qwen_layout_clauses"
+    examples = {}
+    for row in traces:
+        if grounded not in row["linked_records"]:
+            continue
+        for choice in row["choices"]:
+            cue = choice["text"]
+            if not (parts := clue_clauses(cue)):
+                continue
+            for record in row["retrieved"][grounded][choice["label"]]:
+                examples[cue, record] = parts
+    def prompts(include_continuation):
+        for (_, record), parts in examples.items():
+            if include_continuation or views[record].continuation:
+                document = clause_document(views[record], include_continuation=include_continuation)
+                yield from ((CLAUSE_INSTRUCTION, part, document) for part in parts)
+
+    support, anchor_support = defaultdict(dict), defaultdict(dict)
+    if examples:
+        logits = iter(score_compatibility(chain(prompts(True), prompts(False)), checkpoint, 32))
+        for (cue, record), parts in examples.items():
+            support[cue][record] = tuple(islice(logits, len(parts)))
+        for (cue, record), parts in examples.items():
+            if views[record].continuation:
+                anchor_support[cue][record] = tuple(islice(logits, len(parts)))
+    for row in traces:
+        row["retrieved"][method] = row["retrieved"][grounded]
+        row["methods"][method] = row["methods"][grounded]
+        if grounded not in row["linked_records"]:
+            continue
+        choices = [
+            {**choice, "record": row["linked_records"][grounded][choice["label"]]}
+            for choice in row["choices"]
+        ]
+        revised = verify_clauses(choices, row["retrieved"][grounded], support, anchor_support, views, sources)
+        row["linked_records"][method] = {choice["label"]: choice["record"] for choice in revised}
+        if revised == choices:
+            continue
+        linked = {**row, "choices": revised}
+        choice, path = graph_choice(linked, row["topic"], graph)
+        result = prediction(linked, choice, path, graph, labels, records, locators)
+        score_layout_prediction(result, row, path, sources)
+        row["methods"][method] = result
+        row["retrieved"][method] = {
+            item["label"]: [item["record"], *(
+                record for record in row["retrieved"][grounded][item["label"]] if record != item["record"]
+            )][:5]
+            for item in revised
+        }
+
+
+def score_layout_prediction(result, row, path, sources):
+    result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
+    gold = row["path"]
+    result["path_exact_literal"] = result["path_exact"] = path == gold
+    if not result["path_exact"] and result["correct"] and len(path) == 3:
+        result["path_exact"] = (
+            path[0][:2] == gold[0][:2] and path[1][1:] == gold[1][1:] and path[2] == gold[2]
+            and all(
+                matches_annotated_source(sources.get(item["record"], (None, None))[0], item)
+                for item in row["pdf_evidence"] if item["record"] in (row["topic"], gold[-1][0])
+            )
+        )
+
+
 def assign_passages(question, scores, titles):
     """Link both cues jointly, with one citation of the topic work and one of another work."""
     topic = question["topic"]
@@ -857,21 +925,16 @@ def run(args):
                 result = prediction(question, choice, path, reviewed_graph, reviewed_labels, records, reviewed_locators)
             else:
                 result = prediction(question, choice, path, graph, labels, records, locators)
-            result["correct"] = choice == row["correct_choice"] and result["answer"] == row["answer"]
-            result["path_exact"] = path == row["path"]
             if use_layout:
-                result["path_exact_literal"] = result["path_exact"]
-                if not result["path_exact"] and result["correct"] and len(path) == 3:
-                    gold = row["path"]
-                    result["path_exact"] = (
-                        path[0][:2] == gold[0][:2] and path[1][1:] == gold[1][1:] and path[2] == gold[2]
-                        and all(
-                            matches_annotated_source(sources.get(item["record"], (None, None))[0], item)
-                            for item in row["pdf_evidence"] if item["record"] in (topic, gold[-1][0])
-                        )
-                    )
+                score_layout_prediction(result, row, path, sources)
+            else:
+                result["correct"] = choice == row["correct_choice"] and result["answer"] == row["answer"]
+                result["path_exact"] = path == row["path"]
             methods[method] = result
         traces.append({**row, "retrieved": ranked, "linked_records": linked_records, "methods": methods})
+
+    if args.llm and use_layout:
+        evaluate_clause_verification(traces, views, sources, graph, labels, records, locators, args.checkpoint)
 
     outcomes = {}
     for method in traces[0]["methods"]:

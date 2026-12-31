@@ -1,5 +1,6 @@
 """Build record-level evidence views from printed sentences and verse lines."""
 
+import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
@@ -10,6 +11,11 @@ from long_thu_sources import paragraph_location
 
 
 SENTENCE_END = tuple(".!?…;。！？")
+CLAUSE_BOUNDARY = re.compile(r"[,;]|\s+(?:và|với|mà|nhưng)\s+")
+CLAUSE_INSTRUCTION = (
+    "Xác định đoạn văn có nêu rõ nội dung gợi ý không. "
+    "Đối chiếu sự việc và đối tượng, đồng thời nhận cách nói đồng nghĩa trong văn cổ."
+)
 
 
 @dataclass(frozen=True)
@@ -19,6 +25,44 @@ class EvidenceView:
     reference_paragraph: str = ""
     gloss: tuple[str, ...] = ()
     role: str = ""
+
+
+def clue_clauses(cue):
+    """Keep only clues with at least two independently readable parts."""
+    parts = [part.strip() for part in CLAUSE_BOUNDARY.split(cue)]
+    return parts if len(parts) >= 2 and all(len(part.split()) >= 4 for part in parts) else []
+
+
+def clause_document(view, *, include_continuation=True):
+    text = f"{view.role or 'Bản ghi'}: {view.text}"
+    if view.gloss:
+        text += "\nDịch dòng tương ứng: " + " ".join(view.gloss)
+    if include_continuation and view.continuation:
+        text += "\nPhần nối: " + " ".join(value for _, value in view.continuation)
+    return text
+
+
+def verify_clauses(choices, shortlist, scores, anchor_scores, views, sources):
+    """Prefer direct evidence that supports all parts of an otherwise partial match."""
+    revised = []
+    for choice in choices:
+        selected, cue = choice["record"], choice["text"]
+        support = scores.get(cue, {})
+        missing = [index for index, score in enumerate(support.get(selected, ())) if score <= 0]
+        if missing:
+            candidates = (
+                record for record in shortlist[choice["label"]]
+                if record in support and min(support[record]) > 0
+                and sources[record][1] == sources[selected][1]
+                and (
+                    all(item != selected for item, _ in views[record].continuation)
+                    or all(anchor_scores[cue][record][index] > 0 for index in missing)
+                )
+            )
+            record = max(candidates, key=lambda item: min(support[item]), default=selected)
+            choice = {**choice, "record": record}
+        revised.append(choice)
+    return revised
 
 
 def verse_views(layout, scopes, positions, sources):

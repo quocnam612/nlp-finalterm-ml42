@@ -348,6 +348,12 @@ Bộ 14 câu tăng từ 12/14 lên 14/14 khi chạy lại cùng chế độ `lay
 
 Trên bộ 12 câu cũ, `layout` có đủ hai cạnh nguồn ở cả 12 câu và trả đúng phương án và trang ở 11/12. Điểm khớp đường dẫn là 8/12 cả trước và sau bước xác minh. Cấu hình `scoped` đã được điều chỉnh trước đây cho bộ này đạt 12/12 và vẫn là mặc định của bộ 12 câu. Phần kiểm toán nguồn dùng bộ trích tên nguồn trong `document-structure` và giữ kết quả 8/8 trường hợp có nguồn, 7/7 trường hợp cần để trống.
 
+### Kiểm tra từng vế gợi ý và tập 32 câu
+
+Với gợi ý có ít nhất hai vế đủ dài, Qwen chấm mức hỗ trợ của từng vế trên danh sách tối đa năm bản ghi đã xác minh. Điểm thấp nhất quyết định một đoạn có hỗ trợ đủ các vế hay không. Hệ thống chỉ thay bản ghi khi ứng viên đang chọn thiếu ít nhất một vế và một đoạn cùng trang hỗ trợ đủ. Nếu ứng viên dùng bản ghi đang chọn làm phần nối câu, phần chữ riêng của ứng viên phải hỗ trợ các vế còn thiếu. Cách này giữ nguyên nguồn và trang khi kiểm tra chính xác phần bằng chứng. [Mã xác minh](../scripts/long_thu_evidence.py)
+
+Tập mới có 32 câu theo 16 cặp A/B, từ 23 trang và 16 nguồn chưa được chú giải ở các bộ trước. Có 24 câu cần nối qua trang. Mẫu tập trung vào mục văn xuôi có tiêu đề, kèm một bài kệ và một truyện ghi người thuật. Các đoạn, tiêu đề và dấu gán nguồn được đối chiếu trên PDF. Đoạn có nhãn và dấu gán nguồn tách theo mã bản ghi và trang khỏi toàn bộ chú giải trước, kể cả bộ kiểm toán. Toàn bộ sách vẫn nằm trong chỉ mục khi suy luận. Một đối chứng được cấp sẵn trang của hai ứng viên, rồi luôn chọn ứng viên cùng trang với đoạn chủ đề nếu chỉ có một, đúng 8, sai 6 và từ chối 18 câu. [Chú giải 32 câu](../data/long-thu-broad.tsv) · [Manifest](../data/long-thu-broad-lock.json)
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -404,6 +410,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset fresh --attribution layout --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset generalization --attribution layout --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset broad --llm
 uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
   --attribution layout --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm

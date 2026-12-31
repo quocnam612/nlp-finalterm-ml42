@@ -32,6 +32,9 @@ FRESH_FILES = (FRESH_ANNOTATIONS, LOCK)
 UNSEEN_ANNOTATIONS = Path("data/long-thu-unseen.tsv")
 UNSEEN_LOCK = Path("data/long-thu-unseen-lock.json")
 UNSEEN_FILES = (UNSEEN_ANNOTATIONS, FRESH_LOCK)
+BROAD_ANNOTATIONS = Path("data/long-thu-broad.tsv")
+BROAD_LOCK = Path("data/long-thu-broad-lock.json")
+BROAD_FILES = (BROAD_ANNOTATIONS, UNSEEN_LOCK)
 
 
 def validate_generalization(annotations, records, page_layers, previous=PREVIOUS):
@@ -95,7 +98,7 @@ def main():
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--dataset", choices=("generalization", "fresh", "unseen"), default="generalization")
+    parser.add_argument("--dataset", choices=("generalization", "fresh", "unseen", "broad"), default="generalization")
     parser.add_argument("--question-wording", choices=("original", "natural"))
     parser.add_argument(
         "--attribution", choices=("scoped", "cross-page", "local-references", "document-structure", LAYOUT_MODE),
@@ -104,15 +107,19 @@ def main():
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
     args.attribution = args.attribution or {
-        "generalization": "local-references", "fresh": "document-structure", "unseen": LAYOUT_MODE,
+        "generalization": "local-references", "fresh": "document-structure",
+        "unseen": LAYOUT_MODE, "broad": LAYOUT_MODE,
     }[args.dataset]
     args.annotations, previous = {
         "generalization": (ANNOTATIONS, PREVIOUS),
         "fresh": (FRESH_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS)),
         "unseen": (UNSEEN_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS)),
+        "broad": (BROAD_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS, UNSEEN_ANNOTATIONS)),
     }[args.dataset]
     args.split = "test"
-    args.question_wording = args.question_wording or ("natural" if args.dataset == "unseen" else "original")
+    args.question_wording = args.question_wording or (
+        "natural" if args.dataset in {"unseen", "broad"} else "original"
+    )
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
     if args.llm and args.attribution == "local-references":
@@ -120,7 +127,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        suffix += "-grounded"
+        suffix += "-clauses"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     if args.question_wording == "natural":
@@ -129,10 +136,12 @@ def main():
     args.output = args.output or Path(f"runs/long-thu-{args.dataset}{suffix}{device}")
 
     manifests = ((LOCK, FILES), (INDEPENDENT_LOCK, INDEPENDENT_FILES), (HOLDOUT_LOCK, HOLDOUT_FILES))
-    if args.dataset in {"fresh", "unseen"}:
+    if args.dataset in {"fresh", "unseen", "broad"}:
         manifests += ((FRESH_LOCK, FRESH_FILES),)
-    if args.dataset == "unseen":
+    if args.dataset in {"unseen", "broad"}:
         manifests += ((UNSEEN_LOCK, UNSEEN_FILES),)
+    if args.dataset == "broad":
+        manifests += ((BROAD_LOCK, BROAD_FILES),)
     for lock, files in manifests:
         if {str(file): sha256(file) for file in files} != json.loads(lock.read_text(encoding="utf-8")):
             raise ValueError(f"Generalization inputs differ from the frozen manifest: {lock}")
@@ -147,7 +156,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        method = "joint_context_qwen_layout_grounded"
+        method = "joint_context_qwen_layout_clauses"
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works

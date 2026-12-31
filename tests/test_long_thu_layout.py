@@ -2,7 +2,7 @@ import unittest
 from itertools import groupby
 
 from cv18_qa import normalized
-from long_thu_evidence import EvidenceView, evidence_views
+from long_thu_evidence import EvidenceView, clue_clauses, evidence_views, verify_clauses
 from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
 from long_thu_transfer import ground_layout_evidence, localize_layout_evidence
@@ -24,6 +24,34 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_clause_split_keeps_two_readable_parts(self):
+        self.assertEqual(
+            clue_clauses("người đi tìm hạt giống và người sửa lại cổng làng"),
+            ["người đi tìm hạt giống", "người sửa lại cổng làng"],
+        )
+        self.assertEqual(clue_clauses("chuyện trồng cây và tưới nước"), [])
+
+    def test_clause_verification_requires_all_parts_and_independent_evidence(self):
+        cue = "người đi tìm hạt giống và người sửa lại cổng làng"
+        choices = [{"label": "A", "text": cue, "record": "partial"}]
+        candidates = {"A": ["partial", "borrowed", "other-page", "complete"]}
+        views = {
+            "partial": EvidenceView("Tìm được hạt giống."),
+            "borrowed": EvidenceView("Khi tới làng,", (("partial", "tìm được hạt giống."),)),
+            "other-page": EvidenceView("Sửa cổng trước khi đi tìm giống."),
+            "complete": EvidenceView("Họ tìm hạt giống rồi sửa lại cổng làng."),
+        }
+        sources = {record: (None, 2 if record == "other-page" else 1) for record in views}
+        scores = {cue: {"partial": (-2, 3), "borrowed": (4, 5), "other-page": (5, 5), "complete": (2, 2)}}
+        anchor_scores = {cue: {"borrowed": (-1, 1)}}
+        result = verify_clauses(choices, candidates, scores, anchor_scores, views, sources)
+        self.assertEqual(result[0]["record"], "complete")
+        anchor_scores[cue]["borrowed"] = (3, -1)
+        result = verify_clauses(choices, candidates, scores, anchor_scores, views, sources)
+        self.assertEqual(result[0]["record"], "borrowed")
+        scores[cue]["partial"] = (1, 3)
+        self.assertEqual(verify_clauses(choices, candidates, scores, anchor_scores, views, sources), choices)
+
     def test_section_carries_across_pages_and_stops_at_next_heading(self):
         first, second = "VIỆC LÀM VƯỜN", "VIỆC DẠY TRẺ"
         pages = {
