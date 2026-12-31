@@ -158,12 +158,14 @@ class Citation:
     credit_page: int | None = None
     antecedent_page: int | None = None
     preceding_text: str = ""
+    heading_page: int | None = None
 
 
 @dataclass(frozen=True)
 class PageText:
     text: str
     paragraphs: tuple[str, ...]
+    lines: tuple[dict, ...] = ()
 
 
 def find_citation(text, known_aliases):
@@ -338,6 +340,7 @@ def read_page_texts(path, edition):
                     for block, lines in groupby(row["lines"], key=lambda line: line.get("paragraph"))
                     if block is not None
                 ),
+                tuple(row["lines"]),
             )
     return pages
 

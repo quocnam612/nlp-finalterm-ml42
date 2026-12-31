@@ -14,6 +14,7 @@ from pathlib import Path
 from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribution
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
+from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, link_layout_sources, matches_annotated_source
 from long_thu_sources import (
     ATTRIBUTION_MODES, INTRODUCTIONS, NARRATIVE_START, SCOPED_MODES, extract_sources, paragraph_location,
     read_page_texts,
@@ -36,6 +37,7 @@ ORIGINAL_QUESTION_STEM = (
 FOCUSED_PASSAGES = {
     "credited_passage", "continued_passage", "formula_anaphor", "composition_part", "quote_gloss",
     "afterword", "self_reference", "book_reference", "verse",
+    *LAYOUT_KINDS,
 }
 REFERENCE_PASSAGES = {"reference", "internal_reference", "story_opening", "formula_reference"}
 OPENING_CUE = re.compile(
@@ -93,6 +95,7 @@ def test_inputs(corpus, pdf):
         DEVELOPMENT, TEST, Path("scripts/long_thu_transfer.py"), Path("uv.lock"),
         Path("scripts/cv18_qa.py"), Path("scripts/cv18_shortcuts.py"),
         Path("scripts/cv18_experiment.py"), Path("scripts/pq_experiment.py"), Path("scripts/long_thu_sources.py"),
+        Path("scripts/long_thu_layout.py"),
     )
     return {
         "corpus_sha256": sha256(corpus), "pdf_sha256": sha256(pdf), "model_revision": MODEL_REVISION,
@@ -247,6 +250,10 @@ def passage_windows(rows, titles, sources=None):
                     nearby = sources.get(neighbor["id"])
                     if not nearby or nearby[0].credit_record != citation.credit_record or nearby[0].retrospective:
                         break
+                elif citation and citation.kind in LAYOUT_KINDS:
+                    nearby = sources.get(neighbor["id"])
+                    if not nearby or nearby[0].work != citation.work:
+                        break
                 elif neighbor["id"] in titles:
                     if citation and direction == 1:
                         next_citation, _ = sources[neighbor["id"]]
@@ -284,7 +291,7 @@ def passage_windows(rows, titles, sources=None):
             marker = CITATION.search(normalized_anchor)
             quoted = [normalized_anchor[marker.end():].strip().removeprefix("rằng "), *after]
         context = [*reversed(before), anchor, *after]
-        if citation and citation.kind in FOCUSED_PASSAGES:
+        if citation and citation.kind in FOCUSED_PASSAGES - LAYOUT_KINDS:
             context = quoted
         windows.append({**row, "viet": " ".join(context), "citation_text": " ".join(quoted).strip()})
     return windows
@@ -329,6 +336,92 @@ def contextual_scores(windows, cues, checkpoint):
             for rank, record in enumerate(semantic_order, 1)
         }
     return lexical, combined, context_support, citation_support
+
+
+def layout_rerank(windows, questions, lexical, anchor_lexical, records, titles, checkpoint):
+    """Rank source candidates in context, then score the text of their evidence records."""
+    topic_works = defaultdict(set)
+    by_work = defaultdict(list)
+    texts = {}
+    for row in windows:
+        record = row["id"]
+        by_work[titles[record]].append(record)
+        texts[record] = (
+            f"Đoạn cần đối chiếu: {row['citation_text']}\n"
+            f"Nguồn: {titles[record]}\nNgữ cảnh: {row['viet']}"
+        )
+    for question in questions:
+        if work := titles.get(question["topic"]):
+            for choice in question["choices"]:
+                topic_works[choice["text"]].add(work)
+
+    candidates = {}
+    for cue, scores in lexical.items():
+        ranked = sorted(scores, key=scores.get, reverse=True)[:16]
+        exact_scores = anchor_lexical[cue]
+        for work in sorted(topic_works[cue]):
+            ranked.extend(sorted(by_work[work], key=scores.get, reverse=True)[:10])
+        source_pool = list(dict.fromkeys(ranked))
+        ranked.extend(sorted(exact_scores, key=exact_scores.get, reverse=True)[:12])
+        for work in sorted(topic_works[cue]):
+            ranked.extend(sorted(by_work[work], key=exact_scores.get, reverse=True)[:8])
+        evidence_pool = list(dict.fromkeys(ranked))
+        # Keep the source-ranking pool distinct from the exact-evidence pool.
+        candidates[cue] = source_pool, evidence_pool
+    instruction = (
+        "Tìm đoạn trong sách diễn đạt đúng gợi ý tiếng Việt. "
+        "Đoạn cần đối chiếu phải chứa ý chính của gợi ý. "
+        "Dùng nguồn và ngữ cảnh để làm rõ chủ thể, từ cổ hoặc quan hệ giữa các câu."
+    )
+    exact_instruction = (
+        "Xác định đoạn văn gốc có trực tiếp chứa ý chính hoặc chi tiết của gợi ý tiếng Việt hay không. "
+        "Đối chiếu hành động, đối tượng và kết quả; chấp nhận cách diễn đạt cổ hoặc gián tiếp."
+    )
+    examples = (
+        (prompt, cue, doc)
+        for cue, (pool, evidence_pool) in candidates.items()
+        for prompt, documents in (
+            (instruction, (texts[record] for record in pool)),
+            (exact_instruction, (records[record]["viet"] for record in evidence_pool)),
+        )
+        for doc in documents
+    )
+    scores = iter(score_compatibility(examples, checkpoint, 32))
+    reranked, evidence_ranks = {}, {}
+    for cue, (pool, evidence_pool) in candidates.items():
+        support = dict(zip(pool, islice(scores, len(pool)), strict=True))
+        exact_support = dict(zip(evidence_pool, islice(scores, len(evidence_pool)), strict=True))
+        reranked[cue] = fuse_passage_ranks(pool, lexical[cue], support)
+        evidence_ranks[cue] = fuse_passage_ranks(evidence_pool, anchor_lexical[cue], exact_support)
+    return reranked, evidence_ranks
+
+
+def fuse_passage_ranks(pool, lexical, support):
+    lexical_order = sorted(pool, key=lexical.get, reverse=True)
+    semantic_order = sorted(pool, key=support.get, reverse=True)
+    lexical_term = {record: 1 / (10 + rank) for rank, record in enumerate(lexical_order, 1)}
+    return {
+        record: lexical_term[record] + 2 / (10 + rank)
+        for rank, record in enumerate(semantic_order, 1)
+    }
+
+
+def localize_layout_evidence(linked, sources, evidence_ranks):
+    """Refine the evidence record within the source and page selected in context."""
+    choices, ranked = [], {}
+    for choice in linked["choices"]:
+        citation, page = sources[choice["record"]]
+        ranks = evidence_ranks[choice["text"]]
+        candidates = sorted(
+            (
+                item for item in ranks if item != linked["topic"]
+                and sources[item][0].work == citation.work and sources[item][1] == page
+            ),
+            key=ranks.get, reverse=True,
+        )
+        ranked[choice["label"]] = candidates[:5]
+        choices.append({**choice, "record": candidates[0]})
+    return ranked, {**linked, "choices": choices}
 
 
 def assign_passages(question, scores, titles):
@@ -511,10 +604,14 @@ def run(args):
         args.annotations, args.pdf, records, split, question_wording=getattr(args, "question_wording", "original"),
     )
     strict, _, _, strict_titles = build_graph(rows, work_attribution)
+    use_layout = args.attribution == LAYOUT_MODE
     sources = None
     if args.attribution != "legacy":
         page_texts = read_page_texts(args.page_text, PDF)
-        sources = extract_sources(rows, ALIASES, page_texts, mode=args.attribution)
+        source_mode = "document-structure" if use_layout else args.attribution
+        sources = extract_sources(rows, ALIASES, page_texts, mode=source_mode)
+        if use_layout:
+            sources = link_layout_sources(rows, page_texts, sources)
         graph, labels, locators, titles = build_graph(
             rows,
             lambda row: sources[row["id"]][0].work if row["id"] in sources else None,
@@ -534,6 +631,8 @@ def run(args):
                 if citation.credit_record:
                     evidence["credit_record"] = citation.credit_record
                     evidence["credit_pdf_pages"] = [citation.credit_page]
+                if citation.heading_page is not None:
+                    evidence["heading_pdf_page"] = citation.heading_page
     else:
         graph, labels, locators, titles = build_graph(rows, adapted_attribution)
     if args.llm and args.attribution in SCOPED_MODES:
@@ -567,11 +666,15 @@ def run(args):
         for cue, similarities in cue_scores.items()
     }
     context, combined, context_support, citation_support = contextual_scores(
-        windows, cues, args.checkpoint if args.llm else None
+        windows, cues, args.checkpoint if args.llm and not use_layout else None
     )
     paired_methods = {"joint_lexical": lexical, "joint_context": context}
     if combined is not None:
         paired_methods["joint_context_qwen"] = combined
+    if args.llm and use_layout:
+        paired_methods["joint_context_qwen_layout"], evidence_ranks = layout_rerank(
+            windows, questions, context, lexical, records, titles, args.checkpoint,
+        )
     if args.llm:
         if args.attribution == "document-structure":
             reference_competitors, reference_support = self_reference_support(
@@ -613,6 +716,22 @@ def run(args):
             linked_records[method] = {choice["label"]: choice["record"] for choice in linked["choices"]}
             inputs[method] = (linked, graph_choice(linked, topic, graph))
         if args.llm:
+            qwen_controls = {
+                "qwen_target_only": (row, (masked[index], ())),
+                "qwen_with_source": (row, (visible[index], ())),
+            }
+            if use_layout:
+                inputs.update(qwen_controls)
+                coarse = "joint_context_qwen_layout"
+                localized = "joint_context_qwen_layout_evidence"
+                linked, result = inputs[coarse]
+                ranked[localized] = ranked[coarse]
+                if coarse in linked_records:
+                    ranked[localized], linked = localize_layout_evidence(linked, sources, evidence_ranks)
+                    linked_records[localized] = {choice["label"]: choice["record"] for choice in linked["choices"]}
+                    result = graph_choice(linked, topic, graph)
+                inputs[localized] = linked, result
+        if args.llm and not use_layout:
             rerank = "joint_context_qwen_verified"
             base = "joint_context_qwen"
             ranked[rerank] = ranked[base]
@@ -621,11 +740,8 @@ def run(args):
                 linked = verify_passages(linked, titles, context_support, citation_support, focused_records)
                 linked_records[rerank] = {choice["label"]: choice["record"] for choice in linked["choices"]}
                 choice, path = graph_choice(linked, topic, graph)
-            inputs.update({
-                rerank: (linked, (choice, path)),
-                "qwen_target_only": (row, (masked[index], ())),
-                "qwen_with_source": (row, (visible[index], ())),
-            })
+            inputs[rerank] = (linked, (choice, path))
+            inputs.update(qwen_controls)
             if sources is not None:
                 same_page = "joint_context_qwen_page_verified"
                 ranked[same_page] = ranked[rerank]
@@ -673,6 +789,17 @@ def run(args):
                 result = prediction(question, choice, path, graph, labels, records, locators)
             result["correct"] = choice == row["correct_choice"] and result["answer"] == row["answer"]
             result["path_exact"] = path == row["path"]
+            if use_layout:
+                result["path_exact_literal"] = result["path_exact"]
+                if not result["path_exact"] and result["correct"] and len(path) == 3:
+                    gold = row["path"]
+                    result["path_exact"] = (
+                        path[0][:2] == gold[0][:2] and path[1][1:] == gold[1][1:] and path[2] == gold[2]
+                        and all(
+                            matches_annotated_source(sources.get(item["record"], (None, None))[0], item)
+                            for item in row["pdf_evidence"] if item["record"] in (topic, gold[-1][0])
+                        )
+                    )
             methods[method] = result
         traces.append({**row, "retrieved": ranked, "linked_records": linked_records, "methods": methods})
 
@@ -687,6 +814,11 @@ def run(args):
             ),
             "abstained": sum(row["methods"][method]["choice"] is None for row in traces),
         }
+        if use_layout:
+            outcomes[method]["literal_answer_and_path"] = sum(
+                row["methods"][method]["correct"] and row["methods"][method]["path_exact_literal"]
+                for row in traces
+            )
         if method in traces[0]["retrieved"]:
             for limit in (1, 5):
                 outcomes[method][f"target_at_{limit}"] = sum(
@@ -702,11 +834,17 @@ def run(args):
     for row in questions:
         source, first, second = row["pdf_evidence"]
         target = next(item for item in (first, second) if item["record"] == row["path"][-1][0])
-        source_found, target_found = (titles.get(item["record"]) == item["work"] for item in (source, target))
+        matched = [
+            matches_annotated_source(sources.get(item["record"], (None, None))[0], item)
+            if use_layout else titles.get(item["record"]) == item["work"]
+            for item in (source, first, second)
+        ]
+        source_found = matched[0]
+        target_found = matched[1] if target is first else matched[2]
         coverage["source"] += source_found
         coverage["target"] += target_found
         coverage["source_and_target"] += source_found and target_found
-        coverage["all_three"] += all(titles.get(item["record"]) == item["work"] for item in (source, first, second))
+        coverage["all_three"] += all(matched)
     return {
         "book": BOOK, "pdf_sha256": PDF_SHA256, "questions": len(traces),
         "split": split, "pairs": len(traces) // 2,
@@ -726,7 +864,7 @@ if __name__ == "__main__":
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
     parser.add_argument("--annotations", type=Path)
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
-    parser.add_argument("--attribution", choices=("legacy", *ATTRIBUTION_MODES), default="trailing")
+    parser.add_argument("--attribution", choices=("legacy", *ATTRIBUTION_MODES, LAYOUT_MODE), default="trailing")
     parser.add_argument("--page-text", type=Path, help="Vietnamese page-text JSONL from the midterm corpus")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--llm", action="store_true")

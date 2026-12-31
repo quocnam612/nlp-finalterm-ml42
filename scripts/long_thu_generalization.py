@@ -14,6 +14,7 @@ from long_thu_independent import (
     validate_annotations,
     write_predictions,
 )
+from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import LOCAL_REFERENCE_MODES, read_page_texts
 from long_thu_transfer import (
     BOOK, DEVELOPMENT, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
@@ -96,13 +97,15 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--dataset", choices=("generalization", "fresh", "unseen"), default="generalization")
     parser.add_argument("--question-wording", choices=("original", "natural"))
-    parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references", "document-structure"))
+    parser.add_argument(
+        "--attribution", choices=("scoped", "cross-page", "local-references", "document-structure", LAYOUT_MODE),
+    )
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
-    args.attribution = args.attribution or (
-        "local-references" if args.dataset == "generalization" else "document-structure"
-    )
+    args.attribution = args.attribution or {
+        "generalization": "local-references", "fresh": "document-structure", "unseen": LAYOUT_MODE,
+    }[args.dataset]
     args.annotations, previous = {
         "generalization": (ANNOTATIONS, PREVIOUS),
         "fresh": (FRESH_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS)),
@@ -141,6 +144,8 @@ def main():
         method = "joint_context_qwen_evidence_verified"
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
+    if args.llm and args.attribution == LAYOUT_MODE:
+        method = "joint_context_qwen_layout_evidence"
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", f"long-thu-{args.dataset}-", 1)
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works
