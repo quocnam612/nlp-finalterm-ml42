@@ -15,7 +15,8 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
-    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain, evidence_views,
+    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
+    discourse_checks, discourse_gain, evidence_views,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
     comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain,
@@ -43,6 +44,7 @@ LAYOUT_RECOVERY_METHOD = "joint_context_qwen_layout_role_recovery"
 LAYOUT_PRECEDING_METHOD = "joint_context_qwen_layout_preceding_verified"
 LAYOUT_PROPOSITION_METHOD = "joint_context_qwen_layout_proposition_verified"
 LAYOUT_CANDIDATE_METHOD = "joint_context_qwen_layout_candidate_recovery"
+LAYOUT_DISCOURSE_METHOD = "joint_context_qwen_layout_discourse_verified"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
     "The passage may use older spellings, classical Buddhist terms, or Sino-Vietnamese equivalents of modern words."
@@ -940,6 +942,65 @@ def recover_section_candidates(traces, rows, sources, graph, labels, records, lo
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
+def evaluate_discourse_evidence(traces, rows, sources, views, graph, labels, records, locators, checkpoint):
+    """Refine the endpoint within the selected work and page using the order of the prose."""
+    previous, method = LAYOUT_CANDIDATE_METHOD, LAYOUT_DISCOURSE_METHOD
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    checks = {}
+    for row in traces:
+        links = row["linked_records"].get(previous, {})
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = links.get(label)
+            if selected is None or views[selected].role or views[selected].reference_paragraph:
+                continue
+            source, page = sources[selected]
+            index = positions[selected]
+            for candidate in row["retrieved"][previous][label]:
+                offset = positions[candidate] - index
+                other, other_page = sources[candidate]
+                if (
+                    candidate == row["topic"] or offset == 0 or not -5 <= offset <= 1
+                    or (other.work, other_page) != (source.work, page)
+                    or views[candidate].role or views[candidate].reference_paragraph
+                ):
+                    continue
+                first, last = sorted((index, positions[candidate]))
+                intervening = rows[first + 1:last]
+                if any(
+                    item["id"] not in sources
+                    or (sources[item["id"]][0].work, sources[item["id"]][1]) != (source.work, page)
+                    for item in intervening
+                ):
+                    continue
+                check = discourse_checks(
+                    cue, views[selected].text, views[candidate].text, offset,
+                    [item["viet"] for item in intervening],
+                )
+                if check:
+                    checks[cue, selected, candidate] = check
+
+    gains = defaultdict(dict)
+    if checks:
+        examples = chain.from_iterable(prompts for _, prompts in checks.values())
+        logits = iter(score_compatibility(examples, checkpoint, 32))
+        for (cue, selected, candidate), (check, prompts) in checks.items():
+            gains[cue, selected][candidate] = discourse_gain(check, tuple(islice(logits, len(prompts))))
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [{**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]]
+        revised = []
+        for item in choices:
+            selected = item["record"]
+            ranked = gains[item["text"], selected]
+            best = max(ranked, key=ranked.get, default=selected)
+            revised.append({**item, "record": best if ranked.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1336,6 +1397,7 @@ def run(args):
             evidence_ranks, lexical,
         )
         recover_section_candidates(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
+        evaluate_discourse_evidence(traces, rows, sources, views, graph, labels, records, locators, args.checkpoint)
 
     outcomes = {}
     for method in traces[0]["methods"]:

@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 from cv18_qa import normalized
 from long_thu_evidence import (
-    EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, evidence_views, ordered_details, ordered_evidence_checks,
+    EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, discourse_checks, discourse_gain,
+    evidence_views, ordered_details, ordered_evidence_checks,
     preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
     verify_anchor, verify_clauses, verify_ordered_page,
@@ -32,6 +33,30 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_ordered_prose_clue_checks_the_claim_and_its_lead_in_separately(self):
+        cue = "lời mô tả sân sau mát quanh năm, sau khi nhắc đến sân trước có nắng gắt"
+        current, alternative = "Ở sân trước nắng gắt.", "Sân sau luôn mát mẻ."
+        check, prompts = discourse_checks(cue, current, alternative, 1, [])
+        self.assertEqual(check, "sequence")
+        self.assertEqual([query for _, query, _ in prompts], [
+            "lời mô tả sân sau mát quanh năm", "lời mô tả sân sau mát quanh năm",
+            "sân trước có nắng gắt", "sân trước có nắng gắt",
+        ])
+        self.assertGreater(discourse_gain(check, (2, 4, 5, 1)), 0)
+        self.assertLessEqual(discourse_gain(check, (2, 4, 1, 5)), 0)
+        self.assertIsNone(discourse_checks(cue, current, alternative, 2, ["Một câu khác."]))
+
+    def test_repeated_vow_requires_a_question_and_comparable_earlier_support(self):
+        cue = "lời nguyện sẽ trở về giúp người từng gặp nạn"
+        earlier = "Ông chỉ mong có dịp trở về cứu những người đã gặp nạn."
+        reply = "Đáp rằng: Tôi sẽ trở về giúp những người đó."
+        check, _ = discourse_checks(cue, reply, earlier, -2, ["Có ai cứu những người gặp nạn chăng?"])
+        self.assertEqual(check, "vow")
+        self.assertGreater(discourse_gain(check, (6, 5, 6, 5)), 0)
+        self.assertLessEqual(discourse_gain(check, (6, 1, 6, 1)), 0)
+        self.assertIsNone(discourse_checks(cue, reply, earlier, -2, ["Ông im lặng."]))
+        self.assertIsNone(discourse_checks("lời đáp về cách cứu người", reply, earlier, -2, ["Cứu người thế nào?"]))
+
     def test_proposition_verification_requires_complete_comparisons(self):
         self.assertEqual(proposition_check("lời phân biệt tác dụng của hai loại cây")[0], "comparison")
         self.assertGreater(proposition_gain("comparison", (0, 4, 0, 4)), 0)

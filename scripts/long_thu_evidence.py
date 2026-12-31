@@ -15,6 +15,12 @@ CLAUSE_BOUNDARY = re.compile(r"[,;]|\s+(?:và|với|mà|nhưng)\s+")
 ORIGINAL_VERSE_CUE = re.compile(r"\b(?:(?:câu|dòng|vế) kệ|nguyên văn|bản gốc)\b")
 TRANSLATED_VERSE_CUE = re.compile(r"\b(?:bản dịch|lời dịch|dịch nghĩa|dịch kệ)\b")
 ORDERED_CUE = re.compile(r"\b(?:nối tiếp|tiếp nối|ngay sau|theo sau|sau (?:khi|lời|đoạn))\b")
+TRAILING_SPEECH_CONTEXT = re.compile(
+    r"[,;]\s*(?:ngay )?sau khi (?:nói(?: về| rằng)?|nhắc(?: đến| rằng)?|mô tả|giải thích)\s+",
+    re.IGNORECASE,
+)
+VOW_CUE = re.compile(r"^lời (?:phát )?(?:nguyện|thề)\b")
+REPLY_START = re.compile(r"^\s*(?:đáp|trả lời)(?:\s+rằng)?\s*:", re.IGNORECASE)
 VERSE_CLAIM = re.compile(
     r"^(?:câu|dòng|vế) kệ(?: (?:nhắc rằng|nói rằng|cho rằng|nói|nhắc|cầu|khuyên|than|hỏi))? ", re.IGNORECASE,
 )
@@ -442,6 +448,38 @@ def proposition_gain(check, scores):
         return min(alternative - max(0, current), alternative_complete - max(0, current_complete)) - 1
     forward, reverse, current, alternative, full, masked = scores
     return min(forward - reverse - 1, alternative - current - 2, full, full - masked - 2)
+
+
+def discourse_checks(cue, current, alternative, offset, intervening):
+    """Check directional clues and a vow reiterated in a subsequent reply."""
+    if offset == 1:
+        parts = TRAILING_SPEECH_CONTEXT.split(cue, maxsplit=1)
+        if len(parts) == 2 and all(len(part.split()) >= 4 for part in parts):
+            return "sequence", tuple(
+                (CLAUSE_INSTRUCTION, part, excerpt)
+                for part in parts for excerpt in (current, alternative)
+            )
+    if (
+        offset < -1 and VOW_CUE.match(normalized(cue)) and REPLY_START.match(current)
+        and not REPLY_START.match(alternative) and intervening[-1].rstrip().endswith("?")
+        and not any(REPLY_START.match(text) for text in intervening)
+    ):
+        return "vow", tuple(
+            (instruction, cue, excerpt)
+            for instruction in (PROPOSITION_INSTRUCTION, SPEECH_INSTRUCTION)
+            for excerpt in (current, alternative)
+        )
+    return None
+
+
+def discourse_gain(check, scores):
+    if check == "sequence":
+        main_current, main_next, context_current, context_next = scores
+        # The current record supplies the background and the following record supplies the claim.
+        return min(main_next - max(0, main_current) - 0.5, context_current - max(0, context_next) - 0.5)
+    current, earlier, current_role, earlier_role = scores
+    # Prefer the earlier occurrence within the same exchange when both express the same intention.
+    return min(current, earlier, current_role, earlier_role, earlier + 2 - current, earlier_role + 2 - current_role)
 
 
 def verse_views(layout, scopes, positions, sources):
