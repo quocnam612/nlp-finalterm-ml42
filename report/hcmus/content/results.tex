@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 302 & Mười một bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 338 & Mười hai bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -167,18 +167,17 @@ Bộ 50 câu đạt 46/50 đường dẫn ở lượt đầu và 48/50 ở lư�
 Trên bộ 64 câu, TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64.
 Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, gồm 29/31 câu nối qua trang.
 
-Bộ 32 câu qua ranh giới trang đạt 30/32 đường dẫn ở lượt đầu và
-32/32 sau phân tích lỗi. Trên bộ 32 câu nối qua các mục liền kề,
-TF--IDF đạt 25/32 đường dẫn và pipeline đã khóa đạt 28/32.
-Tìm lại ứng viên nâng kết quả lên 30/32 đường dẫn. Xét thứ tự
-và vai trò của bản ghi nâng lượt chấm lại lên 32/32 đường dẫn.
+Hai bộ 32 câu nối qua trang đạt 30/32 và 28/32 đường dẫn ở lượt
+đầu, rồi cùng đạt 32/32 sau phân tích lỗi. Bộ mới gồm 36 câu có
+bản ghi nhiễu cùng trang đáp án. Lượt đầu đạt 34/36 phương án và
+trang, 27/36 đường dẫn, bằng TF--IDF theo bản ghi ở hai chỉ số này.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
-gán nguồn cho cả mục, kệ và truyện. Hai lỗi chọn bản ghi cuối cùng
-liên quan đến thứ tự hai vế và lời đáp nhắc lại một ý nguyện.
+hợp với xếp hạng từ vựng nhẹ hơn. Trên bộ Long Thư mới, bảy câu
+chọn nhầm đoạn trên đúng trang, hai câu lệch trang. Đồ thị nối
+đúng cả 36 câu khi được cấp bản ghi chuẩn.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

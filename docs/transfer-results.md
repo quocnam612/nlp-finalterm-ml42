@@ -545,6 +545,38 @@ Với gợi ý yêu cầu tìm lời nguyện, nếu bản ghi đang chọn mở
 
 Trên cùng bộ 32 câu và checkpoint, bước này nâng số đường dẫn khớp chú giải từ 30/32 lên **32/32**. Phương án và trang vẫn đúng ở cả 32 câu. Bản ghi đích đổi ở 03-A và 07-A. Cùng hai gợi ý đó xuất hiện dưới dạng phương án nhiễu ở 03-B và 07-B, nên các liên kết nhiễu cũng được cập nhật và đường dẫn trả lời giữ nguyên. Mốc lượt đầu của bộ vẫn là 28/32 đường dẫn.
 
+### Bộ 36 câu với bản ghi nhiễu trên trang đáp án
+
+Bộ mới gồm 18 cặp gợi ý, cân bằng 18 đáp án A và 18 đáp án B, trên 18 mục và 27 trang của cùng ấn bản. Sáu mục chưa có chú giải ở các bộ trước. Các bản ghi chuẩn và đoạn in chứa chúng tách khỏi các bộ trước. Cả 27 trang đã xuất hiện ở ít nhất một bộ cũ.
+
+Cả 36 câu cần nối qua trang. Trong 18 câu, phương án sai nằm ngay trang chủ đề. Thêm vào đó, mỗi phương án đúng có một bản ghi nhiễu trên **trang đáp án**, với 35/36 bản ghi nhiễu thuộc cùng mục. Chú giải ghi chi tiết phân biệt chúng, chẳng hạn vế dẫn chỉ hỏi hình ảnh trời mưa, còn vế cần tìm giải hình ảnh đó là lúc mạng sống sắp hết. Các bản ghi nhiễu bổ sung dùng để phân tích đầu ra. Văn bản câu hỏi vẫn gồm hai gợi ý.
+
+Mã suy luận giữ ở commit `3fe56b3`. Bộ câu hỏi, bằng chứng và chú giải bản ghi nhiễu được khóa tại `e27e322` trước lần chạy Qwen. [Tập 36 câu](../data/long-thu-same-page-36.tsv) · [Manifest](../data/long-thu-same-page-36-lock.json)
+
+| Cấu hình | Đúng phương án | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: | ---: |
+| TF–IDF theo bản ghi | 35/36 | 34/36 | 27/36 |
+| TF–IDF có ngữ cảnh | 33/36 | 31/36 | 5/36 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 36/36 | 35/36 | 22/36 |
+| Pipeline đã khóa | **36/36** | **34/36** | **27/36** |
+| Đồ thị tự trích, cấp đúng mã ứng viên | 36/36 | 36/36 | 36/36 |
+
+Pipeline khớp 13/18 đường dẫn ở nhóm có phương án sai nằm ngay trang chủ đề và 14/18 ở nhóm còn lại. Bản ghi chuẩn xuất hiện trong top 5 ở 33/36 câu. Bước kiểm tra thứ tự và vai trò cho cùng dự đoán với bước trước trên mẫu mới. Đối chứng dựa vào trang chủ đề sai 18 câu, từ chối 18 câu và đúng 0 câu. Đối chứng Qwen được cấp hai đoạn ứng viên chuẩn và ẩn đoạn chủ đề chọn đúng 18/36 phương án.
+
+| Câu | Dự đoán và bằng chứng chuẩn |
+| --- | --- |
+| 03-B | Trang 29 thay cho trang 28. Lời hỏi–đáp ở trang 29 nhắc lại gần như cùng đối chiếu về một đời và nhiều kiếp. |
+| 06-A | Trang 35 thay cho trang 34. Đoạn được chọn ví một hạt lúa cho nhiều hạt, còn gợi ý hỏi việc gieo một loại rồi thu loại khác. |
+| 10-A | Trang 61. Chọn tên chú thay cho vế giải nghĩa tên chú. |
+| 10-B | Trang 60. Chọn lời kể công đức và động tác lễ thay cho vế nêu bậc trung phẩm. |
+| 11-A | Trang 73. Chọn hai cách đứng và đi thay cho vế bổ sung cách vừa lạy vừa niệm. |
+| 15-A | Trang 128. Chọn lời dẫn liệt kê cơm áo và tài lộc thay cho vế nói chúng có định số. |
+| 16-A | Trang 128. Chọn chỗ chung giữa hai đạo thay cho vế nói cả hai bỏ qua quả báo qua đời khác. |
+| 17-A | Trang 133. Chọn quan hệ ham muốn làm hao huyết khí, ngược chiều với gợi ý. |
+| 18-A | Trang 135. Chọn vế kể vị quan bỏ lấy của phi nghĩa thay cho vế nêu chức ông thực sự đạt được. |
+
+Sáu dự đoán trúng chính bản ghi nhiễu đã chú giải trước. Bản ghi chuẩn vắng khỏi top 5 ở 03-B, 06-A và 15-A. Khâu chọn bản ghi trong mục là điểm nghẽn trên tập này. Điểm 27/36 là kết quả chạy lượt đầu với pipeline đã khóa.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -641,6 +673,13 @@ Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-
 Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
 
 Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt tìm thêm ứng viên lưu tại `runs/long-thu-matched-32-candidate-recovery/`. Lệnh hiện tại lưu lượt kiểm tra thứ tự và vai trò tại `runs/long-thu-matched-32-discourse-verified/`, kèm điểm của các bước trước đó.
+
+Lượt đầu trên bộ 36 câu lưu tại `runs/long-thu-same-page-36-frozen/`. Dùng cùng biến checkpoint với bộ ghép mục liền kề.
+
+```sh
+uv run --locked --extra models python scripts/long_thu_same_page.py ../group1/out/corpus.jsonl \
+  --checkpoint "$ml42_checkpoint"
+```
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
