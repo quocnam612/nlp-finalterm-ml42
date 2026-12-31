@@ -297,7 +297,7 @@ Cùng checkpoint Qwen, chỉ `long-thu-fresh-02-B` đổi bản ghi. Đường d
 
 Mẫu gồm 10 cặp cân bằng A/B, lấy từ 14 trang PDF còn lại và 10 đơn vị nguồn chưa được chú giải. Bằng chứng đáp án, đoạn chủ đề, dấu hiệu gán nguồn và tiêu đề in đều tách khỏi các tập trước, kể cả bộ kiểm toán gán nguồn. Các vế thơ, câu chuyện có lời ghi người thuật, và mục văn xuôi nối qua hai trang được kiểm tra trực tiếp trên PDF. Tệp chú giải giữ tiêu đề và số trang khi nội dung thuộc một mục in. Mười câu cần nối sang trang khác và hai câu trong nhóm này có đoạn nhiễu cùng trang với chủ đề.
 
-Bộ trích nguồn, bộ xếp hạng và bước kiểm tra bằng chứng giữ theo commit `e7566bd`. Toàn bộ corpus của ấn bản vẫn được lập chỉ mục để thực thi. Tên nguồn và mã đoạn trong chú giải dùng để chấm điểm và chạy đối chứng biết sẵn ứng viên. “Nguồn” trên tập này bao gồm mục có tiêu đề, bài kệ và truyện được thuật trong sách. Khung câu hỏi kế thừa vẫn dùng từ “kinh”. Mẫu được chọn có chủ đích để kiểm tra các kiểu nguồn này. [Câu hỏi và bằng chứng](../data/long-thu-unseen.tsv) · [Manifest](../data/long-thu-unseen-lock.json)
+Bộ trích nguồn, bộ xếp hạng và bước kiểm tra bằng chứng giữ theo commit `e7566bd`. Toàn bộ corpus của ấn bản vẫn được lập chỉ mục để thực thi. Tên nguồn và mã đoạn trong chú giải dùng để chấm điểm và chạy đối chứng biết sẵn ứng viên. “Nguồn” trên tập này bao gồm mục có tiêu đề, bài kệ và truyện được thuật trong sách. Lượt đầu dùng khung câu hỏi kế thừa với từ “kinh”. Mẫu được chọn có chủ đích để kiểm tra các kiểu nguồn này. [Câu hỏi và bằng chứng](../data/long-thu-unseen.tsv) · [Manifest](../data/long-thu-unseen-lock.json)
 
 | Lượt đầu trên tập độc lập | Khớp đáp án, trang và đường dẫn | Từ chối |
 | --- | ---: | ---: |
@@ -311,6 +311,12 @@ Qwen từ chối cả 10 câu cần nối qua trang. TF–IDF chưa lọc nguồ
 Hai câu đủ cạnh nguồn đều thuộc bài kệ của Duy Ngạn. Pipeline bỏ sót mục Khuyến y giả nối trang 91–92, bài kệ có lời dẫn “có làm bài kệ nói” ở trang 97, và truyện Trần Khí ghi người thuật ở trang 120. Với hai câu nguồn đã nhận đúng, Qwen chọn cùng một đoạn ở trang 80, trong khi chú giải đã khóa trỏ đến nguyên văn ở trang 79. Đoạn dự đoán ở trang 80 là bản dịch khớp gợi ý xin được bàn tay từ bi dìu về phía Tây của câu `long-thu-unseen-04-A`. Đoạn này không khớp gợi ý về câu mở đầu nhắc Quan Âm ở `long-thu-unseen-03-B`. Chấm bổ sung bằng cách chấp nhận bản dịch cho câu 04-A cho kết quả 1/20. Điểm khớp nhãn gốc vẫn là 0/20.
 
 Kết quả trên mẫu này cho thấy mức khớp 14/14 sau sửa trên bộ trước chưa chuyển sang các dạng nguồn mới. Thiếu cạnh nguồn chặn phần lớn câu hỏi trước khi xếp hạng. Thứ hạng bằng chứng và việc có nhiều đoạn tương đương vẫn ảnh hưởng đến các câu có đủ cạnh.
+
+### Chấm lại 20 câu với cách hỏi tự nhiên
+
+Mẫu mới dùng “cùng bài kệ” khi cả hai gợi ý mô tả kệ, “cùng mục” khi cả hai mô tả mục trong sách, và “cùng nguồn” với các cặp khác loại. Hai câu trong mỗi cặp dùng chung lời hỏi và thứ tự A/B. Lượt chấm lại giữ nguyên gợi ý, đoạn chủ đề, nhãn, bằng chứng và checkpoint.
+
+Pipeline Qwen cho cùng dự đoán ở cả 20 câu, với 0/20 khớp nhãn chính xác và 18 câu từ chối. Câu về kệ Duy Ngạn vẫn trả bản dịch hợp lệ ở trang 80. Bước tìm đoạn của pipeline chấm riêng hai gợi ý, còn bộ trích cạnh đọc corpus. Với đối chứng Qwen được cấp sẵn ứng viên và đọc cả câu hỏi, kết quả đúng phương án và trang vẫn là 10/20, dù hai dự đoán đã đổi. Đồ thị tự trích vẫn đủ hai cạnh nguồn ở 2/20 câu.
 
 ## MetaQA-3H Vanilla
 
@@ -359,6 +365,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset fresh --attribution document-structure --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset unseen --question-wording original --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset unseen --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
 ```
@@ -367,7 +375,7 @@ Lần kiểm tra độc lập thứ hai nằm ở `runs/long-thu-independent/`. 
 
 Bộ 14 câu lưu lượt đầu tại `runs/long-thu-fresh/` và lượt bổ sung cấu trúc tại `runs/long-thu-fresh-document-structure/`. Lượt kiểm tra đoạn in lưu tại `runs/long-thu-fresh-document-structure-reference-verified/` và ghi cả kết quả trước và sau bước kiểm tra. Lượt TF–IDF dùng thư mục `runs/long-thu-fresh-document-structure-cpu/`.
 
-Bộ 20 câu lưu lượt Qwen tại `runs/long-thu-unseen-document-structure-reference-verified/` và đối chứng TF–IDF tại `runs/long-thu-unseen-document-structure-cpu/`. Cả hai thư mục có `metrics.json` và `predictions.jsonl`.
+Bộ 20 câu lưu lượt Qwen theo mẫu cũ tại `runs/long-thu-unseen-document-structure-reference-verified/` và lượt theo mẫu mới tại `runs/long-thu-unseen-document-structure-reference-verified-natural/`. Đối chứng TF–IDF dùng `runs/long-thu-unseen-document-structure-cpu/` và `runs/long-thu-unseen-document-structure-natural-cpu/`. Các thư mục có `metrics.json` và `predictions.jsonl`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 

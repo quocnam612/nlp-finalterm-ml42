@@ -95,6 +95,7 @@ def main():
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--dataset", choices=("generalization", "fresh", "unseen"), default="generalization")
+    parser.add_argument("--question-wording", choices=("original", "natural"))
     parser.add_argument("--attribution", choices=("scoped", "cross-page", "local-references", "document-structure"))
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
@@ -108,6 +109,7 @@ def main():
         "unseen": (UNSEEN_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS)),
     }[args.dataset]
     args.split = "test"
+    args.question_wording = args.question_wording or ("natural" if args.dataset == "unseen" else "original")
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
     if args.llm and args.attribution == "local-references":
@@ -116,6 +118,8 @@ def main():
         suffix += "-reference-verified"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
+    if args.question_wording == "natural":
+        suffix += "-natural"
     device = "" if args.llm else "-cpu"
     args.output = args.output or Path(f"runs/long-thu-{args.dataset}{suffix}{device}")
 
@@ -142,7 +146,7 @@ def main():
         row["work_previously_annotated"] = row["pdf_evidence"][0]["work"] in used_works
         row["same_page_as_topic"] = row["answer"] == row["pdf_evidence"][0]["page"]
     metrics.update(
-        split=args.dataset, primary_method=method, evidence_pages=pages,
+        split=args.dataset, question_wording=args.question_wording, primary_method=method, evidence_pages=pages,
         cited_works=len({row["work"] for row in annotations}),
         new_works=len({row["work"] for row in annotations} - used_works),
         cohorts={

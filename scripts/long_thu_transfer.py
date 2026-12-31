@@ -29,6 +29,10 @@ TEST = Path("data/long-thu-test.tsv")
 TEST_LOCK = Path("data/long-thu-test-lock.json")
 ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
+ORIGINAL_QUESTION_STEM = (
+    "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
+    "Đoạn nào dẫn cùng kinh với đoạn chủ đề? Ghi số trang PDF của đoạn đó."
+)
 FOCUSED_PASSAGES = {
     "credited_passage", "continued_passage", "formula_anaphor", "composition_part", "quote_gloss",
     "afterword", "self_reference", "book_reference", "verse",
@@ -110,7 +114,24 @@ def validate_test_lock(args):
             raise ValueError("The checkpoint differs from the frozen Qwen snapshot.")
 
 
-def load_reviewed(annotations, pdf, records, split="dev"):
+def natural_question_stem(first, second):
+    """Phrase the question for both choices so the wording stays fixed within a pair."""
+    forms = {first.get("form"), second.get("form")}
+    if forms <= {"verse_credit", "verse_translation"}:
+        match = "thuộc cùng bài kệ"
+    elif forms <= {"section", "section_continuation"}:
+        match = "nằm trong cùng mục"
+    elif forms == {"reported_story"}:
+        match = "thuộc cùng câu chuyện"
+    else:
+        match = "có cùng nguồn"
+    return (
+        f"Mỗi gợi ý dưới đây mô tả một đoạn trong sách. Đoạn nào {match} với đoạn đã cho? "
+        "Cho biết số trang PDF của đoạn đó."
+    )
+
+
+def load_reviewed(annotations, pdf, records, split="dev", *, question_wording="original"):
     if sha256(pdf) != PDF_SHA256:
         raise ValueError("The Long Thư PDF differs from the visually reviewed edition.")
     reviewed = read_annotations(annotations)
@@ -139,10 +160,6 @@ def load_reviewed(annotations, pdf, records, split="dev"):
             previous[target["record"]] = source
     questions = []
     generator = random.Random(73)
-    stem = (
-        "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
-        "Đoạn nào dẫn cùng kinh với đoạn chủ đề? Ghi số trang PDF của đoạn đó."
-    )
     prefix = "long-thu-test" if split == "test" else "long-thu"
     for pair, rows in pairs.items():
         if len(rows) != 2:
@@ -154,6 +171,7 @@ def load_reviewed(annotations, pdf, records, split="dev"):
             {"label": label, "text": row["cue"], "record": row["record"]}
             for label, row in zip("AB", (first, second), strict=True)
         ]
+        stem = natural_question_stem(first, second) if question_wording == "natural" else ORIGINAL_QUESTION_STEM
         text = stem + "\n" + "\n".join(f"{choice['label']}. {choice['text']}" for choice in choices)
         for choice, row in zip(choices, (first, second), strict=True):
             source = previous[row["record"]]
@@ -489,7 +507,9 @@ def run(args):
     rows = [row for row in corpus_rows(args.corpus) if row["book"] == BOOK]
     records = {row["id"]: row for row in rows}
     split = args.split
-    questions = load_reviewed(args.annotations, args.pdf, records, split)
+    questions = load_reviewed(
+        args.annotations, args.pdf, records, split, question_wording=getattr(args, "question_wording", "original"),
+    )
     strict, _, _, strict_titles = build_graph(rows, work_attribution)
     sources = None
     if args.attribution != "legacy":
