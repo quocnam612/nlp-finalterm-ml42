@@ -20,6 +20,17 @@ VERSE_CLAIM = re.compile(
 )
 ANALOGY_CUE = re.compile(r"\bví .+ với\b")
 VERSE_LINE_ROLES = {"Dòng mở đầu của bài", "Vế trong bài"}
+SPEECH_CUES = (
+    (r"\blời (?:sám hối|ăn năn|hối lỗi)\b", r"\b(?:sám hối|ăn năn|hối lỗi)\b"),
+    (r"\blời (?:nguyện|thề)\b", r"\b(?:nguyện|thề)\b"),
+    (r"\b(?:lời cổ|cổ ngữ|lời người xưa)\b", r"\b(?:cổ ngữ|người xưa nói|xưa có câu|cổ nhân nói)\b"),
+)
+SPEECH_ROLES = tuple((re.compile(cue), re.compile(marker)) for cue, marker in SPEECH_CUES)
+SPEECH_INSTRUCTION = (
+    "Xác định bản ghi được đánh dấu có thực hiện đúng vai trò mà gợi ý mô tả không. "
+    "Nếu gợi ý nói đến một lời nguyện, lời giải, lời chất vấn hoặc lời trích dẫn, bản ghi phải "
+    "thực sự chứa hành động lời nói đó. Dùng ngữ cảnh chỉ để làm rõ các thực thể và cách nói cổ."
+)
 VERSE_COMPARISON = (
     "Which line directly states the proposition in the Vietnamese query? "
     "The first line is the current selection and the second line is another candidate. "
@@ -252,6 +263,42 @@ def contrast_gain(cue, scores):
         return min(forward, claim_forward, -reverse, -claim_reverse)
     current, alternative, current_relation, alternative_relation = scores
     return min(alternative - max(0, current) - 2, alternative_relation - max(0, current_relation))
+
+
+def speech_role(cue):
+    normalized_cue = normalized(cue)
+    return next((marker for pattern, marker in SPEECH_ROLES if pattern.search(normalized_cue)), None)
+
+
+def speech_context(record, index, rows, sources, views):
+    """Find local prose context without crossing a work or page boundary."""
+    citation, page = sources[record]
+    neighbors = []
+    for direction in (-1, 1):
+        ordered = []
+        for distance in range(1, 5):
+            other_index = index + direction * distance
+            if not 0 <= other_index < len(rows):
+                break
+            other = rows[other_index]
+            if not other["viet"]:
+                continue
+            source = sources.get(other["id"])
+            if source is None or (source[0].work, source[1]) != (citation.work, page):
+                break
+            ordered.append(other["viet"])
+        neighbors.append(ordered)
+    before, after = neighbors
+    text = views[record].text
+    marked_context = f"Trước đó: {' '.join(reversed(before))}\nBản ghi: {text}\nSau đó: {' '.join(after)}"
+    return before, text, marked_context
+
+
+def speech_gain(current, alternative):
+    direct, context = alternative
+    if direct <= 0:
+        return 0
+    return max(direct - max(0, current[0]), context - max(0, current[1]) - 1)
 
 
 def verse_views(layout, scopes, positions, sources):

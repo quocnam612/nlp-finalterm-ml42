@@ -22,17 +22,18 @@ FILES = (
 )
 
 
-def evidence_locations(annotations, records):
+def evidence_locations(annotations, records, *, include_attributions=True):
     ids = {row[field] for row in annotations for field in ("record", "excerpt_record")}
-    ids.update(row["attribution_record"] for row in annotations if row.get("attribution_record"))
+    if include_attributions:
+        ids.update(row["attribution_record"] for row in annotations if row.get("attribution_record"))
     pages = {page for record in ids for page in records[record]["extra"]["viet_pdf_pages"]}
     return ids, pages
 
 
-def validate_annotations(questions, sources, records, *, shared_pages=False):
+def validate_annotations(questions, sources, records, *, shared_pages=False, shared_anchors=False):
     earlier = [row for path in (DEVELOPMENT, TEST, HOLDOUT) for row in read_annotations(path)]
     prior_ids, prior_pages = evidence_locations(earlier, records)
-    qa_ids, qa_pages = evidence_locations(questions, records)
+    qa_ids, qa_pages = evidence_locations(questions, records, include_attributions=not shared_anchors)
     audit_ids, audit_pages = evidence_locations(sources, records)
     if (qa_ids | audit_ids) & prior_ids or (not shared_pages and (qa_pages | audit_pages) & prior_pages):
         raise ValueError("Independent evidence overlaps with an earlier Long Thư set.")
@@ -101,7 +102,7 @@ def main():
     if args.output is None:
         suffix = {"extended": "", "scoped": "-scoped-opening"}.get(args.attribution, f"-{args.attribution}")
         if args.attribution == LAYOUT_MODE:
-            suffix += "-contrast-verified" if args.llm else "-cpu"
+            suffix += "-role-recovery" if args.llm else "-cpu"
         args.output = Path(f"runs/long-thu-independent{suffix}")
 
     frozen = json.loads(LOCK.read_text(encoding="utf-8"))

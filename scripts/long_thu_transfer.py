@@ -17,6 +17,7 @@ from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
     CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain, evidence_views,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
+    PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION, speech_context, speech_gain, speech_role,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
@@ -36,6 +37,7 @@ ATTRIBUTION_LOCK = Path("data/long-thu-attribution-lock.json")
 LAYOUT_VERIFIED_METHOD = "joint_context_qwen_layout_anchor_verified"
 LAYOUT_PAGE_METHOD = "joint_context_qwen_layout_page_verified"
 LAYOUT_CONTRAST_METHOD = "joint_context_qwen_layout_contrast_verified"
+LAYOUT_RECOVERY_METHOD = "joint_context_qwen_layout_role_recovery"
 CHECKPOINT_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja", "model.safetensors")
 ORIGINAL_QUESTION_STEM = (
     "Hai đoạn dưới đây trong Long Thư Tịnh Độ Văn dẫn hai kinh khác nhau. "
@@ -496,7 +498,7 @@ def ground_layout_evidence(linked, sources, views, anchor_ranks, support):
 
 
 def evaluate_layout_verification(
-    traces, views, sources, graph, labels, records, locators, rows, page_texts, checkpoint,
+    traces, views, sources, graph, labels, records, locators, rows, page_texts, checkpoint, evidence_ranks,
 ):
     """Check clause coverage, refine the record, and resolve selected cross-page evidence."""
     grounded = "joint_context_qwen_layout_grounded"
@@ -642,6 +644,66 @@ def evaluate_layout_verification(
             row, LAYOUT_PAGE_METHOD, LAYOUT_CONTRAST_METHOD, choices, revised,
             graph, labels, records, locators, sources,
         )
+
+    evaluate_role_recovery(traces, rows, sources, views, evidence_ranks, graph, labels, records, locators, checkpoint)
+
+
+def evaluate_role_recovery(traces, rows, sources, views, ranks, graph, labels, records, locators, checkpoint):
+    """Recover explicit matches for the requested speech act from the exact-record pool."""
+    previous, method = LAYOUT_CONTRAST_METHOD, LAYOUT_RECOVERY_METHOD
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    contexts, candidates, prompts = {}, {}, {}
+    for row in traces:
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = row["linked_records"].get(previous, {}).get(label)
+            marker = speech_role(cue)
+            if selected is None or marker is None or views[selected].role:
+                continue
+            citation, page = sources[selected]
+            if selected not in contexts:
+                contexts[selected] = speech_context(selected, positions[selected], rows, sources, views)
+            before, text, _ = contexts[selected]
+            # A split clause can inherit a speech act from an unfinished preceding clause.
+            lead = before[0] if before and not before[0].rstrip().endswith(SENTENCE_END) else ""
+            if marker.search(normalized(f"{lead} {text}")):
+                continue
+            scores = ranks[cue]
+            matching = [
+                record for record in scores if record not in {selected, row["topic"]}
+                and (sources[record][0].work, sources[record][1]) == (citation.work, page)
+                and not views[record].role and marker.search(normalized(views[record].text))
+            ]
+            ranked = sorted(matching, key=scores.get, reverse=True)[:3]
+            candidates[row["id"], label] = ranked
+            if ranked:
+                for record in (selected, *ranked):
+                    if record not in contexts:
+                        contexts[record] = speech_context(record, positions[record], rows, sources, views)
+                    _, anchor, context = contexts[record]
+                    prompts[cue, record] = (
+                        (PROPOSITION_INSTRUCTION, cue, anchor), (SPEECH_INSTRUCTION, cue, context),
+                    )
+    support = {}
+    if prompts:
+        logits = iter(score_compatibility(chain.from_iterable(prompts.values()), checkpoint, 32))
+        support = {key: tuple(islice(logits, len(pair))) for key, pair in prompts.items()}
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [
+            {**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]
+        ]
+        revised = []
+        for item in choices:
+            cue, selected = item["text"], item["record"]
+            ranked = candidates.get((row["id"], item["label"]), ())
+            gains = {record: speech_gain(support[cue, selected], support[cue, record]) for record in ranked}
+            best = max(gains, key=gains.get, default=selected)
+            revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
 def save_layout_revision(row, previous_method, method, choices, revised, graph, labels, records, locators, sources):
@@ -1055,7 +1117,7 @@ def run(args):
 
     if args.llm and use_layout:
         evaluate_layout_verification(
-            traces, views, sources, graph, labels, records, locators, rows, page_texts, args.checkpoint,
+            traces, views, sources, graph, labels, records, locators, rows, page_texts, args.checkpoint, evidence_ranks,
         )
 
     outcomes = {}

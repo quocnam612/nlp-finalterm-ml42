@@ -2,7 +2,7 @@
   "data/long-thu-independent-qa.tsv": "50b64e90e74c85aa0405501b0e6d2707c57b867e6141935675c5e9872f0fc0f5",
   "data/long-thu-independent-sources.tsv": "ac093819bdf2d005bca37638e3dc732166eba8f2cad4a63ed02f62e9861e2bfc",
   "data/long-thu-test-lock.json": "050c51dd444dee74ed957b11fa5774f2c62d7316895d49d05060b02df0a5bc7d",
-  "data/long-thu-holdout-lock.json": "9d592f7a872e384ea581231ed945b69265b2b5eebfc789432566802d663e3f6c",
-  "data/long-thu-attribution-lock.json": "04c8a6797fa0ee04802af0677f3c7e9e5f897fab260ad23d405b4fc0f496d4bb",
-  "scripts/long_thu_independent.py": "0291f6964880df7bfad793e7e5bedd1fd312e04b856a8965cc844b03ff324046"
+  "data/long-thu-holdout-lock.json": "8d948d308fbc03659e8ea2061f20d1e92e46ff654defa9874c6203517e950347",
+  "data/long-thu-attribution-lock.json": "b3b8465578b536c87cb967c8d3e439158fcefde272fec77dd1c4881ad0b0a47a",
+  "scripts/long_thu_independent.py": "cbbe4c3d994cc21eedb5f0495676057d90991744e872c19e4b49775d502d9c3f"
 }

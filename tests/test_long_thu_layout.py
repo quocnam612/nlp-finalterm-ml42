@@ -4,7 +4,7 @@ from itertools import groupby
 from cv18_qa import normalized
 from long_thu_evidence import (
     EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, evidence_views, ordered_details, ordered_evidence_checks,
-    prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
+    prefer_aligned_verse, speech_gain, speech_role, verify_anchor, verify_clauses, verify_ordered_page,
 )
 from long_thu_layout import index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
@@ -27,6 +27,14 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_speech_recovery_checks_role_and_semantic_support(self):
+        marker = speech_role("lời sám hối của người từng làm hại sinh vật")
+        self.assertIsNotNone(marker.search(normalized("Kế sám hối phát lời đại nguyện")))
+        self.assertIsNone(marker.search(normalized("Nghề của ta chính do sát hại các loài mà được")))
+        self.assertIsNone(speech_role("chuyện một người đi xa rồi trở về"))
+        self.assertEqual(speech_gain((3, 2), (-1, 6)), 0)
+        self.assertGreater(speech_gain((3, 2), (1, 5)), 0)
+
     def test_verse_comparison_controls_candidate_order(self):
         cue = "câu kệ nhắc rằng khách đi đêm khó thấy đường"
         first = EvidenceView("Đường xa có bạn", role="Vế trong bài")

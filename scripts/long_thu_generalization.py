@@ -1,4 +1,4 @@
-"""Evaluate Long Thư on the fixed PDF-disjoint test samples."""
+"""Evaluate Long Thư on fixed test samples with verified PDF evidence."""
 
 import argparse
 import json
@@ -17,7 +17,7 @@ from long_thu_independent import (
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import LOCAL_REFERENCE_MODES, paragraph_location, read_page_texts
 from long_thu_transfer import (
-    BOOK, DEVELOPMENT, LAYOUT_CONTRAST_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
+    BOOK, DEVELOPMENT, LAYOUT_RECOVERY_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
     run, sha256, validate_test_lock,
 )
 
@@ -38,13 +38,18 @@ BROAD_FILES = (BROAD_ANNOTATIONS, UNSEEN_LOCK)
 EXTENDED_ANNOTATIONS = Path("data/long-thu-extended-50.tsv")
 EXTENDED_LOCK = Path("data/long-thu-extended-50-lock.json")
 EXTENDED_FILES = (EXTENDED_ANNOTATIONS, BROAD_LOCK)
+DIVERSE_ANNOTATIONS = Path("data/long-thu-diverse-64.tsv")
+DIVERSE_LOCK = Path("data/long-thu-diverse-64-lock.json")
+DIVERSE_FILES = (DIVERSE_ANNOTATIONS, EXTENDED_LOCK)
 
 
-def validate_generalization(annotations, records, page_layers, previous=PREVIOUS, *, shared_pages=False):
-    pages = validate_annotations(annotations, [], records, shared_pages=shared_pages)["qa"]
+def validate_generalization(annotations, records, page_layers, previous=PREVIOUS, *, shared_pages=False, shared_anchors=False):
+    pages = validate_annotations(
+        annotations, [], records, shared_pages=shared_pages, shared_anchors=shared_anchors,
+    )["qa"]
     earlier = [row for path in previous for row in read_annotations(path)]
     used_ids, used_pages = evidence_locations(earlier, records)
-    ids, raw_pages = evidence_locations(annotations, records)
+    ids, raw_pages = evidence_locations(annotations, records, include_attributions=not shared_anchors)
     if ids & used_ids or (not shared_pages and raw_pages & used_pages):
         raise ValueError("Generalization evidence overlaps with earlier Long Thư annotations.")
     prior_paragraphs = set()
@@ -120,9 +125,15 @@ def main():
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
     parser.add_argument("--output", type=Path)
-    parser.add_argument(
-        "--dataset", choices=("generalization", "fresh", "unseen", "broad", "extended-50"), default="generalization",
-    )
+    datasets = {
+        "generalization": (ANNOTATIONS, LOCK, FILES, "local-references"),
+        "fresh": (FRESH_ANNOTATIONS, FRESH_LOCK, FRESH_FILES, "document-structure"),
+        "unseen": (UNSEEN_ANNOTATIONS, UNSEEN_LOCK, UNSEEN_FILES, LAYOUT_MODE),
+        "broad": (BROAD_ANNOTATIONS, BROAD_LOCK, BROAD_FILES, LAYOUT_MODE),
+        "extended-50": (EXTENDED_ANNOTATIONS, EXTENDED_LOCK, EXTENDED_FILES, LAYOUT_MODE),
+        "diverse-64": (DIVERSE_ANNOTATIONS, DIVERSE_LOCK, DIVERSE_FILES, LAYOUT_MODE),
+    }
+    parser.add_argument("--dataset", choices=tuple(datasets), default="generalization")
     parser.add_argument("--question-wording", choices=("original", "natural"))
     parser.add_argument(
         "--attribution", choices=("scoped", "cross-page", "local-references", "document-structure", LAYOUT_MODE),
@@ -130,22 +141,14 @@ def main():
     parser.add_argument("--llm", action="store_true")
     parser.add_argument("--checkpoint", default=MODEL)
     args = parser.parse_args()
-    args.attribution = args.attribution or {
-        "generalization": "local-references", "fresh": "document-structure",
-        "unseen": LAYOUT_MODE, "broad": LAYOUT_MODE, "extended-50": LAYOUT_MODE,
-    }[args.dataset]
-    args.annotations, previous = {
-        "generalization": (ANNOTATIONS, PREVIOUS),
-        "fresh": (FRESH_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS)),
-        "unseen": (UNSEEN_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS)),
-        "broad": (BROAD_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS, UNSEEN_ANNOTATIONS)),
-        "extended-50": (
-            EXTENDED_ANNOTATIONS, (*PREVIOUS, ANNOTATIONS, FRESH_ANNOTATIONS, UNSEEN_ANNOTATIONS, BROAD_ANNOTATIONS),
-        ),
-    }[args.dataset]
+    args.annotations, _, _, default_attribution = datasets[args.dataset]
+    args.attribution = args.attribution or default_attribution
+    dataset_index = tuple(datasets).index(args.dataset)
+    earlier_datasets = list(datasets.values())[:dataset_index]
+    previous = (*PREVIOUS, *(annotations for annotations, _, _, _ in earlier_datasets))
     args.split = "test"
     args.question_wording = args.question_wording or (
-        "natural" if args.dataset in {"unseen", "broad", "extended-50"} else "original"
+        "natural" if dataset_index >= 2 else "original"
     )
     args.page_text = args.page_text or args.corpus.parent / "layers/long-thu-viet.jsonl"
     suffix = "" if args.attribution == "scoped" else f"-{args.attribution}"
@@ -154,7 +157,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        suffix += "-contrast-verified"
+        suffix += "-role-recovery"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     if args.question_wording == "natural":
@@ -162,24 +165,21 @@ def main():
     device = "" if args.llm else "-cpu"
     args.output = args.output or Path(f"runs/long-thu-{args.dataset}{suffix}{device}")
 
-    manifests = ((LOCK, FILES), (INDEPENDENT_LOCK, INDEPENDENT_FILES), (HOLDOUT_LOCK, HOLDOUT_FILES))
-    if args.dataset in {"fresh", "unseen", "broad", "extended-50"}:
-        manifests += ((FRESH_LOCK, FRESH_FILES),)
-    if args.dataset in {"unseen", "broad", "extended-50"}:
-        manifests += ((UNSEEN_LOCK, UNSEEN_FILES),)
-    if args.dataset in {"broad", "extended-50"}:
-        manifests += ((BROAD_LOCK, BROAD_FILES),)
-    if args.dataset == "extended-50":
-        manifests += ((EXTENDED_LOCK, EXTENDED_FILES),)
+    manifests = (
+        (INDEPENDENT_LOCK, INDEPENDENT_FILES), (HOLDOUT_LOCK, HOLDOUT_FILES),
+        *((lock, files) for _, lock, files, _ in list(datasets.values())[:dataset_index + 1]),
+    )
     for lock, files in manifests:
         if {str(file): sha256(file) for file in files} != json.loads(lock.read_text(encoding="utf-8")):
             raise ValueError(f"Generalization inputs differ from the frozen manifest: {lock}")
     validate_test_lock(args)
     records = {row["id"]: row for row in corpus_rows(args.corpus) if row["book"] == BOOK}
     annotations = read_annotations(args.annotations)
-    extended = args.dataset == "extended-50"
+    diverse = args.dataset == "diverse-64"
+    extended = args.dataset in ("extended-50", "diverse-64")
     pages, used_works = validate_generalization(
-        annotations, records, read_page_texts(args.page_text, PDF), previous, shared_pages=extended,
+        annotations, records, read_page_texts(args.page_text, PDF), previous,
+        shared_pages=extended, shared_anchors=diverse,
     )
     metrics, rows = run(args)
     method = "joint_context_qwen_opening_verified" if args.llm else "joint_context"
@@ -188,7 +188,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        method = LAYOUT_CONTRAST_METHOD
+        method = LAYOUT_RECOVERY_METHOD
     if extended:
         previous_rows = [annotation for file in previous for annotation in read_annotations(file)]
         _, previous_pages = evidence_locations(previous_rows, records)
@@ -217,6 +217,12 @@ def main():
             new_pages=cohort([row for row in rows if not row["previously_annotated_pages"]], method),
             shared_pages=cohort([row for row in rows if row["previously_annotated_pages"]], method),
         )
+    if diverse:
+        target_groups = {item["record"]: item["genre"] for item in annotations}
+        metrics["genres"] = {
+            genre: cohort([row for row in rows if target_groups[row["path"][-1][0]] == genre], method)
+            for genre in sorted(set(target_groups.values()))
+        }
     args.output.mkdir(parents=True, exist_ok=True)
     summary = json.dumps(metrics, indent=2, ensure_ascii=False) + "\n"
     (args.output / "metrics.json").write_text(summary, encoding="utf-8")
