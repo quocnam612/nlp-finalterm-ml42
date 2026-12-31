@@ -168,16 +168,17 @@ Trên bộ 64 câu, TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64.
 Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, gồm 29/31 câu nối qua trang.
 
 Bộ 32 câu qua ranh giới trang đạt 30/32 đường dẫn ở lượt đầu và
-32/32 sau phân tích lỗi. Trên bộ 32 câu mới gồm các cặp mục liền
-kề, pipeline đã khóa đạt 30/32 phương án và trang, 28/32 đường dẫn.
-TF--IDF theo bản ghi đạt 25/32 đường dẫn. Cả 32 câu mới nối qua trang.
+32/32 sau phân tích lỗi. Trên bộ 32 câu nối qua các mục liền kề,
+TF--IDF đạt 25/32 đường dẫn và pipeline đã khóa đạt 28/32.
+Tìm lại ứng viên trong mục chủ đề và mục liền kề nâng lượt chấm
+lại lên 30/32 đường dẫn và 32/32 đúng cả phương án lẫn trang.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
 hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
 gán nguồn cho cả mục, kệ và truyện. Bộ ghép mục liền kề còn hai lỗi
-gán nhầm phương án và hai lỗi chọn sai bản ghi trên trang đúng.
+chọn sai bản ghi trên trang đúng sau lượt tìm lại ứng viên.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

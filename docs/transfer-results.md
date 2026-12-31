@@ -522,6 +522,21 @@ Pipeline khớp 13/16 đường dẫn ở nhóm có ứng viên nhiễu cùng tr
 
 Hai lỗi chọn nhầm phương án xuất hiện ngay ở bước gán ứng viên vào mục. Hai lỗi còn lại xảy ra ở bước chọn bản ghi. Câu 07-A cho thấy phép đo khớp bản ghi cũng tính sai khi một đoạn khác ở đúng trang diễn đạt gần như cùng ý. Điểm lượt đầu giữ theo chú giải đã khóa.
 
+#### Chấm lại sau khi mở rộng tìm ứng viên
+
+Hai bản ghi đúng của 01-B và 13-A đã có trong tập được Qwen chấm. Chúng rơi khỏi các bước sau khi hệ thống cố định mục cho mỗi phương án. Với 01-B, đoạn nói về tuổi thọ ở trang 20 kể một phản ví dụ, còn lời khuyên trong mục chủ đề ở trang 127 dùng lối nói “đừng sát sanh”. Với 13-A, trang 127 cũng dùng phép ví cấy lúa và hưởng phước tương tự trang 94, nên khớp chủ đề riêng từng gợi ý dễ kéo ứng viên sang một mục xa.
+
+Khi cấu hình cũ gán một phương án cho mục ngoài các mục liền kề, bước mới thử cách gán ngược lại. Nó tìm một bản ghi trong mục chủ đề và một bản ghi trong mục liền kề, rồi dùng Qwen đối chiếu mỗi gợi ý với phần tiếng Việt và nguyên văn Hán nếu có. Khi bản ghi đứng sau một câu chưa kết thúc trong cùng mục, hệ thống chấm thêm phiên bản có vế trước để giải tham chiếu. Hệ thống chỉ đổi cách gán nếu bằng chứng cho cả hai gợi ý mạnh hơn. Điểm được tính trên cùng chú giải, PDF, corpus và checkpoint của lượt đầu.
+
+| Cấu hình trên cùng 32 câu | Đúng phương án và trang | Khớp đường dẫn | Bản ghi chuẩn trong top 5 |
+| --- | ---: | ---: | ---: |
+| Pipeline lúc khóa | 30/32 | 28/32 | 30/32 |
+| Tìm lại ứng viên trong các mục liền kề | **32/32** | **30/32** | **32/32** |
+
+Câu 01-B đổi từ A sang B với bản ghi “muốn được trường thọ thì phải cần đừng sát sanh” ở trang 127. Câu 13-A đổi từ B, trang 95, sang A, trang 94, với đúng vế nói về giống mạ cấy năm ngoái. Hai câu này là hai dự đoán duy nhất thay đổi. Câu 03-A và 07-A vẫn đúng phương án, đúng trang và lệch bản ghi đã chú giải. Đây là điểm chấm lại sau khi phân tích bộ 32 câu, còn điểm lượt đầu vẫn là 28/32 đường dẫn.
+
+Trên bộ 32 câu qua ranh giới trang trước đó, chạy lại toàn bộ pipeline với cùng checkpoint cho 32/32 phương án, trang và đường dẫn. Cả 32 dự đoán và các bản ghi được gán cho hai phương án trùng với cấu hình trước bước tìm lại. Lượt kiểm tra này lưu tại `runs/long-thu-boundary-32-layout-candidate-recovery-natural/`.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -617,7 +632,7 @@ Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-
 
 Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
 
-Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu lưu tại `runs/long-thu-matched-32-frozen/`.
+Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt chấm lại lưu tại `runs/long-thu-matched-32-candidate-recovery/` và ghi cả điểm của cấu hình trước lẫn sau bước tìm thêm ứng viên.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
