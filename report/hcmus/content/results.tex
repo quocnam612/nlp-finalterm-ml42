@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 124 & Bảy bộ tách theo trang bằng chứng và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 174 & Tám bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -137,20 +137,14 @@ mẫu câu mới cần một cách chia dữ liệu khác. Qwen dùng cùng chec
 
 \subsection*{Khả năng chuyển giữa sách}
 
-Độ phủ cạnh nguồn tăng từ 6/16 lên 16/16 câu. Ở
-\nolinkurl{long-thu-test-02-A}, hai đoạn trên trang 144 đều dẫn
-Lăng Nghiêm. Chấm riêng lời trích giúp hệ thống chọn đúng đoạn về
-vọng tưởng tan đi. Điểm khớp đường dẫn tăng từ 15/16 lên 16/16.
-Lượt chấm lại giữ nguyên câu hỏi, đáp án và checkpoint Qwen.
-Tập test này cũng được dùng để phân tích lỗi.
+Độ phủ cạnh nguồn tăng từ 6/16 lên 16/16 câu. Chấm riêng lời trích
+Lăng Nghiêm về vọng tưởng ở trang 144 đưa lượt chấm lại từ 15/16 lên
+16/16 đường dẫn với cùng câu hỏi, nhãn và checkpoint Qwen.
 
-Ở lượt đầu trên bộ mới, hệ thống nhận đúng nguồn ở 4/6 đoạn trích
-lời và 0/8 đoạn dẫn chiếu. Bản mở rộng giữ phần nêu người nói trong
-lời dẫn Kinh Lăng Già, nhận tên kinh sau các động từ như tụng và
-chép, rồi truy nguồn cho cụm “trong kinh ấy” trong cùng trang và mục.
-Độ phủ hai cạnh nguồn tăng từ 0/14 lên 14/14. TF--IDF có ngữ cảnh
-và Qwen có cùng điểm sau sửa. Số liệu sau sửa đo lại trên bảy cặp
-đã dùng để phân tích lỗi.
+Trên bộ 14 câu, hệ thống ban đầu nhận đúng nguồn ở 4/6 đoạn trích
+lời và 0/8 đoạn dẫn chiếu. Nhận tên kinh sau các từ như tụng và
+chép, rồi truy hồi chỉ “trong kinh ấy”, nâng độ phủ hai cạnh từ
+0/14 lên 14/14. TF--IDF có ngữ cảnh và Qwen cùng điểm sau sửa.
 
 Trên bộ 12 câu, phạm vi đoạn in nối được lời dẫn Xuân Thu ở trang 36
 và Đại Bửu Tích ở trang 47. Bộ nhận dạng đạt 8/8 nguồn có tên và để
@@ -165,20 +159,23 @@ mã bản ghi và trang của dấu hiệu gán nguồn. Kiểm tra nội dung
 cùng trang chuyển dự đoán về A Nan từ dòng dẫn sang bản ghi kể
 việc ông cất lời hỏi.
 
-Trên mẫu 20 câu, chỉ mục theo phạm vi in nâng độ phủ cạnh nguồn
-từ 2/20 lên 20/20. Xác minh từng vế gợi ý nâng điểm đường dẫn
-lên 16/20. Lượt đối chiếu qua trang đạt 20/20 trang và 18/20 đường dẫn
-sau khi phân tích lỗi. Trên tập 32 câu từ 23 trang mới,
-lượt đầu khớp 29/32 đường dẫn và cả 32 trang. Sau khi phân tích lỗi,
-xác minh riêng bản ghi nâng lượt chấm lại lên 32/32, gồm 24/24 câu
-nối qua trang. TF--IDF có ngữ cảnh khớp 6/32 đường dẫn.
+Trên mẫu 20 câu, độ phủ cạnh nguồn tăng từ 2/20 lên 20/20. So sánh
+các vế kệ gần nghĩa và hai vế của phép ví nâng lượt chấm lại từ
+18/20 lên 20/20 đường dẫn. Bộ 32 câu từ 23 trang mới đạt 29/32
+đường dẫn và 32/32 trang ở lượt đầu. Lượt chấm lại đạt 32/32
+đường dẫn, gồm 24/24 câu nối qua trang.
+
+Bộ 50 câu dùng 15 mục văn xuôi, với bản ghi và đoạn in tách khỏi
+các chú giải trước. Lượt đầu dùng pipeline đã khóa đạt 48/50 trang
+và 46/50 đường dẫn. Nhóm nối qua trang đạt 8/10 đường dẫn. Đồ thị
+đủ cạnh ở cả 50 câu khi được cấp đúng mã ứng viên.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
 hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, phạm vi in giúp
-gán nguồn cho cả mục, kệ và truyện. Chấm riêng bản ghi giúp định vị
-câu chứa bằng chứng. Điểm tổng quát trên tập 32 câu là kết quả lượt đầu.
+gán nguồn cho cả mục, kệ và truyện. Trên bộ 50 câu, ba trong bốn
+lỗi thiếu bản ghi đúng ở năm ứng viên cuối.
 
 \textbf{Nguồn và mã thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

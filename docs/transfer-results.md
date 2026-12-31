@@ -398,6 +398,36 @@ Lượt chấm lại đúng phương án và trang ở 20/20 câu, tăng từ 18
 
 Các dự đoán trên bốn bộ hồi quy trùng với cấu hình xác minh bản ghi. Điểm khớp đường dẫn lần lượt là 32/32, 14/14, 16/16 và 8/12. Kết quả kiểm toán nguồn trên bộ 12 câu cũng trùng với lượt trước.
 
+### Phân biệt các bản ghi gần nghĩa
+
+Trên bộ 20 câu, bước mới đối chiếu hai vế trong cùng bài kệ theo cả hai thứ tự, với gợi ý đầy đủ và với phần mệnh đề. Với phép ví, Qwen chấm cả nội dung cụ thể và việc bản ghi có nối được hai vế của phép so sánh. Cả hai kiểm tra chỉ xét bản ghi cùng nguồn và trang. Bước này sửa `long-thu-unseen-01-B` về người đang khỏe mạnh ở trang 97 và `long-thu-unseen-06-A` về lời giải phép ví ở trang 53. Kết quả chấm lại sau phân tích lỗi đạt **20/20 phương án và trang, 20/20 đường dẫn**, trong đó 10/10 câu nối qua trang. [Mã xác minh](../scripts/long_thu_evidence.py)
+
+Lượt kiểm tra hồi quy trên bộ 32 câu giữ đủ 32/32 đường dẫn với cùng dự đoán. Bộ kiểm thử mã đạt 15/15.
+
+### Đánh giá trên bộ 50 câu
+
+Bộ mới dùng 25 cặp A/B từ 15 mục văn xuôi. Có 18 trang chứa bản ghi đích và một trang chỉ chứa tiêu đề. Có 10 câu nối qua trang. Bằng chứng được kiểm tra theo PDF và đối chiếu với các bộ trước theo mã bản ghi, trích đoạn và đoạn in. Một số trang PDF xuất hiện ở các bộ trước nhưng được dùng với các đoạn in khác, nên kết quả được thống kê riêng cho hai nhóm. Toàn bộ sách có sẵn trong chỉ mục. [Chú giải](../data/long-thu-extended-50.tsv) · [Manifest](../data/long-thu-extended-50-lock.json)
+
+Pipeline và chú giải được khóa tại commit `22edf96` trước lượt chấm đầu. Qwen dùng cùng checkpoint với bộ 20 câu.
+
+| Cấu hình trên bộ 50 câu | Đúng phương án và trang | Khớp toàn đường dẫn |
+| --- | ---: | ---: |
+| TF–IDF theo bản ghi | 43/50 | 32/50 |
+| TF–IDF có ngữ cảnh | 44/50 | 9/50 |
+| Qwen và xác minh bằng chứng | **48/50** | **46/50** |
+| Cấp đúng mã ứng viên, dùng cạnh tự trích | 50/50 | 50/50 |
+
+Qwen chọn đúng phương án ở 49/50 câu, có đúng bản ghi trong năm ứng viên ở 47/50 câu và trả lời cả 50 câu. Bước phân biệt bản ghi giữ nguyên dự đoán trên bộ này. Nhóm 10 câu nối qua trang đạt 9/10 trang và 8/10 đường dẫn. Nhóm 40 câu cùng trang đạt 39/40 trang và 38/40 đường dẫn. Trong nhóm 35 câu có cả ba bản ghi ở trang chưa chú giải, Qwen khớp 33/35 đường dẫn. Nhóm có ít nhất một trang đã chú giải đạt 13/15. Đối chứng được cấp sẵn trang ứng viên chọn đúng 40 câu cùng trang và từ chối 10 câu.
+
+| Câu lệch đường dẫn | Quan sát |
+| --- | --- |
+| 17-B | Chọn lời bình gần nghĩa ở trang 115. Bản ghi chuẩn ở trang 114 nằm thứ ba. |
+| 19-B | Gán nhầm gợi ý về sát sinh cho một mục khác nên chọn sai phương án. |
+| 22-A | Đúng trang 106 nhưng chọn lời tự xét về nghề thay cho lời sám hối sau đó. |
+| 22-B | Đúng trang 131 nhưng chọn một vế trong bản dịch lời cổ thay cho bản ghi chứa nguyên văn. |
+
+Ba câu cuối thiếu bản ghi chuẩn trong năm ứng viên cuối. Đồ thị có đủ cạnh kiểm chứng cho cả 50 câu khi được cấp bản ghi đúng. Kết quả giữ theo nhãn đã khóa, kể cả khi một đoạn khác mang ý gần nghĩa.
+
 ## MetaQA-3H Vanilla
 
 Chạy đủ 14.274 câu test theo bản chia chính thức, với các thực thể phim chủ đề được đánh dấu trong dữ liệu. Từ tối đa 12 phim train khác nhau trên mỗi mẫu câu đã che tên phim, hệ thống chọn chuỗi quan hệ dựa trên F1 với tập đáp án train. Tổng cộng dùng 1.800 câu để suy ra nhãn cho 150 mẫu, rồi fit bộ xếp hạng từ vựng. Ba quan hệ người tham gia phim có cạnh ngược, và bước đi ngược loại phim chủ đề theo ngữ nghĩa câu hỏi. Bản dữ liệu có 134.741 dòng đồ thị, trong đó có 133.582 cạnh thuận duy nhất. [MetaQA gốc](https://github.com/yuyuz/MetaQA) · [Bản dữ liệu đã ghim](https://huggingface.co/datasets/camazlucas/MetaQA/tree/f83854092893610686ab19f2038c039afa9bc643)
@@ -456,6 +486,8 @@ uv run --locked --extra models python scripts/long_thu_generalization.py ../grou
   --dataset generalization --attribution layout --llm
 uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
   --dataset broad --llm
+uv run --locked --extra models python scripts/long_thu_generalization.py ../group1/out/corpus.jsonl \
+  --dataset extended-50 --llm
 uv run --locked --extra models python scripts/long_thu_independent.py ../group1/out/corpus.jsonl \
   --attribution layout --llm
 uv run --locked --extra models python scripts/metaqa_experiment.py --llm
@@ -472,6 +504,8 @@ Các lượt `layout` trước kiểm tra bằng chứng lưu ở `runs/long-thu
 Lượt đầu trên bộ 32 câu lưu ở `runs/long-thu-broad-e02f585-frozen/`. Lượt kiểm tra từng vế lưu ở `runs/long-thu-broad-layout-clauses-natural/` và đối chứng CPU ở `runs/long-thu-broad-layout-natural-cpu/`. Lượt xác minh bản ghi dùng hậu tố `-layout-anchor-verified`, kèm `-natural` trên hai bộ 20 và 32 câu. Mỗi lượt lưu cả điểm của `joint_context_qwen_layout_clauses` và `joint_context_qwen_layout_anchor_verified`.
 
 Lượt đối chiếu qua trang trên bộ 20 câu nằm ở `runs/long-thu-unseen-layout-page-verified-natural/`. Chỉ số `joint_context_qwen_layout_page_verified` ghi kết quả sau bước này, bên cạnh chỉ số của bước xác minh bản ghi.
+
+Các lượt có bước phân biệt bản ghi dùng hậu tố `-layout-contrast-verified`. Kết quả đầu tiên của bộ 50 câu nằm ở `runs/long-thu-extended-50-layout-contrast-verified-natural/`.
 
 ## Biên dịch báo cáo theo mẫu giữa kỳ
 
