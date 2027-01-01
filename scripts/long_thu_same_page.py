@@ -10,7 +10,7 @@ from long_thu_layout import DocumentLayout, LAYOUT_MODE, section_scopes
 from long_thu_matched import ANNOTATIONS as MATCHED, EARLIER, LOCK as MATCHED_LOCK
 from long_thu_sources import read_page_texts
 from long_thu_transfer import (
-    ATTRIBUTION_LOCK, BOOK, LAYOUT_DISCOURSE_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, TEST_LOCK,
+    ATTRIBUTION_LOCK, BOOK, LAYOUT_DETAIL_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, TEST_LOCK,
     corpus_rows, normalized, read_annotations, run, sha256, validate_test_lock,
 )
 
@@ -56,7 +56,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the locked Qwen checkpoint")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-same-page-36-endpoint-verified"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-same-page-36-detail-verified"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -72,7 +72,7 @@ def main():
     pages, earlier_works = validate_dataset(annotations, records, read_page_texts(args.page_text, PDF))
 
     metrics, rows = run(args)
-    method = LAYOUT_ENDPOINT_METHOD
+    method = LAYOUT_DETAIL_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-same-page-36-", 1)
         topic, *options = row["pdf_evidence"]
@@ -85,7 +85,7 @@ def main():
         split="same-page-36",
         frozen_pipeline_commit=PIPELINE_COMMIT,
         primary_method=method,
-        baseline_method=LAYOUT_DISCOURSE_METHOD,
+        baseline_method=LAYOUT_ENDPOINT_METHOD,
         evidence_pages=pages,
         cited_works=len({item["work"] for item in annotations}),
         new_works=len({item["work"] for item in annotations} - earlier_works),

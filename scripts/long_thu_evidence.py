@@ -570,6 +570,83 @@ def endpoint_gain(cue, current, candidate, old_support, support, *, same_page, c
     return max(contextual, focused, confirmed, ordered, translation, negative)
 
 
+DETAIL_SLOTS = (
+    (re.compile(r"\b(?:số|bao nhiêu) người\b"), re.compile(
+        r"\b(?:(?:\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|vài|nhiều) người|một mình)\b",
+    )),
+    (re.compile(r"\b(?:được gọi|mang tên|có tên) (?:là )?gì\b"), re.compile(
+        r"\b(?:gọi|mang tên|có tên|đặt tên|tức|danh hiệu)\b",
+    )),
+    (re.compile(r"\b(?:bậc|phẩm) vãng sanh\b"), re.compile(r"\b(?:bậc|phẩm)\b")),
+)
+FOLLOW_UP_DETAIL = re.compile(r"[,;]\s*nối (?:sau|với)\s+", re.IGNORECASE)
+TURN_START = re.compile(r"^\s*(?:[\wÀ-ỹ]+ ){0,8}(?:thưa|bạch|đáp|trả lời)\s*:", re.IGNORECASE)
+BARE_QUESTIONS = {"vì sao", "tại sao", "làm sao", "thế nào", "sao vậy"}
+EXPLICIT_QUESTION_CUE = re.compile(r"^câu (?:hỏi|phản vấn|chất vấn)\b", re.IGNORECASE)
+CAUSE_DETAIL = re.compile(r"^lời giải(?: thích)? vì sao ", re.IGNORECASE)
+SPEAKER_DETAIL = re.compile(r"^lời .+? giải thích vì sao ", re.IGNORECASE)
+ADVICE_PURPOSE = re.compile(r"^lời khuyên .+? để ", re.IGNORECASE)
+DETAIL_RESPONSE_INSTRUCTION = (
+    "Can the marked Vietnamese excerpt answer the specific question implicit in the clue? "
+    "Look for the requested number, name, result, reason, or other precise detail in the marked record itself. "
+    "An introduction, condition, topic or a question about the detail does not supply the answer. "
+    "For a question quoted in the clue, the marked passage should ask that particular question."
+)
+DETAIL_CONTEXT_INSTRUCTION = (
+    "Does the marked record contain the distinguishing part of the Vietnamese clue, including the role of "
+    "the speaker, the specific effect, or the exact item being asked for? "
+    "Judge what this record adds even if a nearby record discusses the same thing."
+)
+
+
+def detail_request(cue, current):
+    """Identify explicit evidence requirements that a related opening clause can omit."""
+    cue_key, current_key = normalized(cue), normalized(current)
+    if EXPLICIT_QUESTION_CUE.match(cue) and "?" not in current:
+        return "question", EXPLICIT_QUESTION_CUE.sub("", cue).strip(), None
+    if current_key in BARE_QUESTIONS and CAUSE_DETAIL.match(cue):
+        return "explanation", CAUSE_DETAIL.sub("", cue), None
+    if SPEAKER_DETAIL.match(cue) and not TURN_START.match(current):
+        return "speaker", cue, None
+    main = FOLLOW_UP_DETAIL.split(cue, maxsplit=1)
+    for request, answer in DETAIL_SLOTS:
+        if request.search(cue_key) and not answer.search(current_key):
+            return "slot", main[0], answer
+    if len(main) == 2:
+        return "sequence", main[0], None
+    if ADVICE_PURPOSE.match(cue):
+        return "purpose", ADVICE_PURPOSE.sub("", cue), None
+    return None
+
+
+def detail_prompts(kind, cue, query, anchor, prefix):
+    marked = f"Phần trước: {prefix}\nBản ghi: {anchor}"
+    if kind == "explanation":
+        return tuple((instruction, query, anchor) for instruction in (CLAUSE_INSTRUCTION, PROPOSITION_INSTRUCTION))
+    if kind == "question":
+        return ((PROPOSITION_INSTRUCTION, query, anchor), (DETAIL_CONTEXT_INSTRUCTION, cue, anchor))
+    if kind == "purpose":
+        return ((PROPOSITION_INSTRUCTION, query, marked), (DETAIL_RESPONSE_INSTRUCTION, cue, marked))
+    return (
+        (ENDPOINT_INSTRUCTION, query, anchor),
+        (DETAIL_RESPONSE_INSTRUCTION, query, f"Earlier text: {prefix}\nMarked record: {anchor}"),
+        (DETAIL_CONTEXT_INSTRUCTION, query, marked),
+    )
+
+
+def detail_gain(kind, current, alternative):
+    """Compare role-compatible candidates without rewarding a question or topic match alone."""
+    if kind == "explanation":
+        return min(min(alternative) + 3, min(new - old for new, old in zip(alternative, current)) - 2)
+    if kind == "question":
+        return min(alternative[0] - 1, max(alternative[1], alternative[0] - 1) - 0.5)
+    if kind == "purpose":
+        return min(alternative[0] - 0.5, alternative[0] - current[0] - 2, alternative[1] - 1)
+    if kind == "sequence":
+        return min(alternative[0] - 1, alternative[0] - current[0] - 2, alternative[2] - 1)
+    return min(alternative[1] - 1, alternative[2] - 1, alternative[1] - current[1] + 1)
+
+
 def verse_views(layout, scopes, positions, sources):
     """Describe each verse record and pair gloss lines only in a balanced printed block."""
     by_work = defaultdict(list)

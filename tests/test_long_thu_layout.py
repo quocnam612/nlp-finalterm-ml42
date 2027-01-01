@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 from cv18_qa import normalized
 from long_thu_evidence import (
-    EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, discourse_checks, discourse_gain,
+    EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, detail_gain, detail_request,
+    discourse_checks, discourse_gain,
     endpoint_clue, endpoint_gain, evidence_views, ordered_details, ordered_evidence_checks,
     preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
@@ -33,6 +34,21 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_explicit_quantity_requires_a_record_that_supplies_it(self):
+        cue = "vế nêu số người mà con thuyền có thể chở"
+        kind, query, marker = detail_request(cue, "Bến này có một chiếc thuyền lớn,")
+        self.assertEqual((kind, query), ("slot", cue))
+        self.assertIsNotNone(marker.search("chở được năm người mỗi lượt"))
+        self.assertIsNone(detail_request(cue, "Mỗi lượt chở được năm người."))
+        self.assertLessEqual(detail_gain(kind, (1, 4, 3), (-1, 2, 1)), 0)
+
+    def test_explanation_search_can_replace_an_empty_question(self):
+        cue = "lời giải vì sao cửa mở được khi dùng lực nhỏ"
+        self.assertEqual(detail_request(cue, "Vì sao?"), ("explanation", "cửa mở được khi dùng lực nhỏ", None))
+        self.assertIsNone(detail_request(cue, "Cửa có bản lề quay nhẹ."))
+        self.assertGreater(detail_gain("explanation", (-8, -9), (-2, -1)), 0)
+        self.assertLessEqual(detail_gain("explanation", (-8, -9), (-5, -1)), 0)
+
     def test_endpoint_context_must_add_evidence_beyond_the_lead_in(self):
         cue = "vế nêu kết quả, sau khi nhắc việc chuẩn bị"
         clue = endpoint_clue(cue)

@@ -10,7 +10,7 @@ from long_thu_layout import DocumentLayout, LAYOUT_MODE, section_scopes
 from long_thu_same_page import ANNOTATIONS as SAME_PAGE, LOCK as SAME_PAGE_LOCK, PREVIOUS
 from long_thu_sources import read_page_texts
 from long_thu_transfer import (
-    ATTRIBUTION_LOCK, BOOK, LAYOUT_DISCOURSE_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, TEST_LOCK,
+    ATTRIBUTION_LOCK, BOOK, LAYOUT_DETAIL_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, TEST_LOCK,
     corpus_rows, normalized, read_annotations, run, sha256, validate_test_lock,
 )
 
@@ -55,7 +55,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the locked Qwen checkpoint")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-72-frozen"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-72-detail-verified"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -72,7 +72,7 @@ def main():
     earlier_pages = {item["page"] for file in EARLIER for item in read_annotations(file)}
 
     metrics, rows = run(args)
-    method = LAYOUT_ENDPOINT_METHOD
+    method = LAYOUT_DETAIL_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-holdout-72-", 1)
         topic, *options = row["pdf_evidence"]
@@ -82,8 +82,8 @@ def main():
         row["foil_on_topic_page"] = any(item["page"] == topic["page"] and item["record"] != target for item in options)
         row["genre"] = next(item["genre"] for item in options if item["record"] == target)
     metrics.update(
-        split="holdout-72", pipeline_commit=PIPELINE_COMMIT, primary_method=method,
-        baseline_method=LAYOUT_DISCOURSE_METHOD, evidence_pages=pages,
+        split="holdout-72", frozen_pipeline_commit=PIPELINE_COMMIT, primary_method=method,
+        baseline_method=LAYOUT_ENDPOINT_METHOD, evidence_pages=pages,
         new_evidence_pages=sorted({item["page"] for item in annotations} - earlier_pages),
         cited_works=len({item["work"] for item in annotations}),
         new_works=len({item["work"] for item in annotations} - earlier_works),

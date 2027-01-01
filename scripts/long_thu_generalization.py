@@ -17,7 +17,7 @@ from long_thu_independent import (
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import LOCAL_REFERENCE_MODES, paragraph_location, read_page_texts
 from long_thu_transfer import (
-    BOOK, DEVELOPMENT, LAYOUT_ENDPOINT_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
+    BOOK, DEVELOPMENT, LAYOUT_DETAIL_METHOD, MODEL, PDF, TEST, corpus_rows, normalized, read_annotations,
     run, sha256, validate_test_lock,
 )
 
@@ -161,7 +161,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         suffix += "-reference-verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        suffix += "-endpoint-verified"
+        suffix += "-detail-verified"
     if args.dataset == "fresh" and args.attribution == "local-references":
         suffix = ""
     if args.question_wording == "natural":
@@ -192,7 +192,7 @@ def main():
     if args.llm and args.attribution == "document-structure":
         method = "joint_context_qwen_reference_verified"
     if args.llm and args.attribution == LAYOUT_MODE:
-        method = LAYOUT_ENDPOINT_METHOD
+        method = LAYOUT_DETAIL_METHOD
     if extended:
         previous_rows = [annotation for file in previous for annotation in read_annotations(file)]
         _, previous_pages = evidence_locations(previous_rows, records)
