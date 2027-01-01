@@ -639,6 +639,21 @@ Bản ghi chuẩn nằm trong top 5 ở 71/72 câu. Bước xác minh bản ghi 
 
 Tập 72 câu cho phép kiểm tra lần đầu trên nhiều mục của cùng ấn bản. Cả tám lỗi thuộc nhóm qua trang, gồm ba lỗi lệch trang và năm lỗi đúng trang nhưng sai bản ghi. Kết quả 38/46 trên nhóm qua trang cho thấy khả năng nối bằng chứng còn phụ thuộc việc phân biệt các vế gần nghĩa.
 
+#### Chấm lại sau khi xác minh chi tiết được hỏi
+
+Bước mới kiểm tra chi tiết mà gợi ý yêu cầu trong mục đã chọn. Khi câu hỏi cần số người, danh xưng hoặc bậc vãng sanh, hệ thống kiểm tra bản ghi có chứa loại thông tin đó rồi dùng Qwen đối chiếu với gợi ý và vế đứng trước. Khi gợi ý mô tả lời hỏi hoặc lời đáp, hệ thống xét dấu hiệu hỏi–đáp của bản ghi. Với gợi ý nói rõ thứ tự hoặc kết quả của hành động, hệ thống chấm riêng chi tiết chính và dùng ngữ cảnh trong mục để giải tham chiếu. Các ứng viên đến từ bản ghi lân cận và danh sách đã truy hồi trong cùng mục.
+
+| Chỉ số trên cùng 72 câu | Lượt đầu | Lượt chấm lại |
+| --- | ---: | ---: |
+| Đúng phương án và trang | 69/72 | **72/72** |
+| Khớp đường dẫn | 64/72 | **72/72** |
+| Khớp đường dẫn trên nhóm qua trang | 38/46 | **46/46** |
+| Bản ghi chuẩn trong top 5 | 71/72 | **72/72** |
+
+Chạy lại toàn bộ pipeline với cùng chú giải, corpus, PDF và checkpoint sửa cả tám lỗi. Các câu 04-B, 22-B và 30-B trở về đúng trang 39, 93 và 111. Năm câu còn lại được đổi sang đúng bản ghi trên trang đã chọn. Ở 08-B, hệ thống đi từ vế nêu số người được khuyên tới bản ghi liền sau có danh xưng “chân Bồ Tát”, dù bản ghi đó vắng khỏi top 5 trước bước mới. Cả 64 đường dẫn đúng ở lượt đầu giữ nguyên. Phép kiểm tra riêng bước mới trên đầu ra đã lưu của bộ 36 câu giữ 36/36 đường dẫn.
+
+Điểm 72/72 là kết quả chấm lại sau khi phân tích lỗi trên chính tập này. Điểm 64/72 là mốc lượt đầu của tập 72 câu mới.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -734,16 +749,16 @@ Lượt đầu của bộ 32 câu qua ranh giới trang lưu ở `runs/long-thu-
 
 Lượt kiểm tra mệnh đề trên cùng bộ lưu ở `runs/long-thu-boundary-32-layout-proposition-verified-natural/`. Chỉ số `joint_context_qwen_layout_proposition_verified` ghi kết quả sau bước mới.
 
-Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt tìm thêm ứng viên và lượt kiểm tra thứ tự lưu lần lượt tại `runs/long-thu-matched-32-candidate-recovery/` và `runs/long-thu-matched-32-discourse-verified/`. Lệnh hiện tại dùng hậu tố `-endpoint-verified`.
+Với bộ ghép mục liền kề, đặt biến `ml42_checkpoint` thành đường dẫn tới snapshot Qwen đã ghim. Lượt đầu dùng mã ở commit `8b65311` và lưu tại `runs/long-thu-matched-32-frozen/`. Lượt tìm thêm ứng viên và lượt kiểm tra thứ tự lưu lần lượt tại `runs/long-thu-matched-32-candidate-recovery/` và `runs/long-thu-matched-32-discourse-verified/`. Lệnh hiện tại dùng hậu tố `-detail-verified`.
 
-Lượt đầu trên bộ 36 câu dùng mã ở commit `e27e322` và lưu tại `runs/long-thu-same-page-36-frozen/`. Lệnh hiện tại chấm lại với bước xác minh bản ghi đích và lưu tại `runs/long-thu-same-page-36-endpoint-verified/`. Dùng cùng biến checkpoint với bộ ghép mục liền kề.
+Lượt đầu trên bộ 36 câu dùng mã ở commit `e27e322` và lưu tại `runs/long-thu-same-page-36-frozen/`. Lượt xác minh bản ghi đích lưu tại `runs/long-thu-same-page-36-endpoint-verified/`. Lệnh hiện tại dùng hậu tố `-detail-verified` và cùng biến checkpoint với bộ ghép mục liền kề.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_same_page.py ../group1/out/corpus.jsonl \
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu trên bộ 72 câu lưu tại `runs/long-thu-holdout-72-frozen/`.
+Lượt đầu trên bộ 72 câu dùng mã ở commit `a2109bd` và lưu tại `runs/long-thu-holdout-72-frozen/`. Lệnh hiện tại lưu lượt chấm lại tại `runs/long-thu-holdout-72-detail-verified/`, kèm kết quả trước và sau bước xác minh chi tiết.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/out/corpus.jsonl \

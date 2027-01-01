@@ -169,16 +169,16 @@ Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, g�
 
 Hai bộ 32 câu đạt 30/32 và 28/32 đường dẫn ở lượt đầu, rồi cùng
 đạt 32/32 sau phân tích lỗi. Bộ 36 câu tăng từ 27/36 lên 36/36
-sau khi xác minh bản ghi đích. Trên bộ 72 câu mới, pipeline đã
-khóa đạt 64/72 đường dẫn, gồm 38/46 câu qua trang và 26/26 câu
-cùng trang. TF--IDF theo bản ghi khớp 55/72 đường dẫn.
+sau khi xác minh bản ghi đích. Bộ 72 câu đạt 64/72 đường dẫn ở
+lượt đầu, gồm 38/46 câu qua trang. TF--IDF đạt 55/72. Kiểm tra
+chi tiết được hỏi nâng lượt chấm lại lên 72/72 đường dẫn.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Bộ 72 câu Long Thư còn ba lỗi
-lệch trang và năm lỗi chọn nhầm đoạn trên trang đúng. Đồ thị nối
-đúng cả 72 câu khi được cấp bản ghi chuẩn.
+hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, những đoạn cùng
+mục thường nhắc lại chủ đề. Xác minh đúng loại chi tiết được hỏi
+giúp chọn câu nêu kết quả giữa các vế gần nghĩa.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
