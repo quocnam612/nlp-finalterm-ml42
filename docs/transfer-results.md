@@ -732,6 +732,22 @@ Lượt chấm lại ở commit `a9e366a` dùng cùng chú giải, corpus, PDF v
 
 Lượt chấm lại ở commit `a311261` dùng cùng chú giải, corpus, PDF và checkpoint. Câu 45-A chọn đúng bản ghi `g1-long-thu-d78573565870` ở trang 150. Hai câu 45-A và 45-B dùng chung mô tả ứng viên, nên bản ghi phía A thay đổi ở cả hai câu. Dự đoán cuối của 45-B và 94 câu còn lại giống lượt trước. Mười một lỗi còn lại nằm ở phần chính, gồm hai câu lệch trang và chín câu đúng trang nhưng sai bản ghi.
 
+#### Chấm lại sau khi xác minh vai trò của bản ghi ở trang liền kề
+
+Ở 05-A, lời bình về chấp thân xác ở trang 31 cùng chủ đề với bản dịch thơ, nhưng phép ví được hỏi nằm sau dấu “Nghĩa là” ở trang 32. Ở 05-B, lời phản bác ở trang 30 nhắc lại nội dung gần giống gợi ý. Đoạn ở trang 29 trình bày quan niệm của người tham thiền dưới lời dẫn trong cùng đoạn in, rồi tác giả phản bác ở đoạn kế tiếp.
+
+Khi gợi ý yêu cầu bản dịch hoặc một quan niệm được thuật lại, bước xác minh xét các ứng viên cùng nguồn ở trang liền kề nếu bản ghi đã chọn thiếu dấu hiệu của loại bằng chứng đó. Hệ thống kiểm tra dấu dịch nghĩa hoặc lời dẫn quan niệm trong đoạn in, sau đó dùng Qwen đối chiếu nội dung ngay trong bản ghi. Chú giải, lớp chữ PDF và các liên kết nguồn được giữ như lượt trước.
+
+| Chỉ số trên cùng 96 câu | Lượt trước | Sau xác minh vai trò |
+| --- | ---: | ---: |
+| Đúng phương án và trang | 94/96 | **96/96** |
+| Khớp đường dẫn | 85/96 | **87/96** |
+| Khớp đường dẫn nối qua trang | 55/62 | 57/62 |
+| Khớp đường dẫn ở phần chính | 77/88 | 79/88 |
+| Khớp đường dẫn ở phần cuối sách | 8/8 | 8/8 |
+
+Lượt chấm lại ở `af904e8` đưa 05-A từ trang 31 về đúng bản dịch ở trang 32 và 05-B từ trang 30 về đúng đoạn nêu quan niệm ở trang 29. Cả hai bản ghi khớp chú giải. Dự đoán của 94 câu còn lại giống lượt trước. Chín lỗi còn lại đều đúng trang và sai bản ghi trong phần chính. Điểm 87/96 (90,6%) là kết quả chấm lại trên cùng bộ 96 câu.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -843,7 +859,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi mục cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lệnh hiện tại lưu lượt chấm lại sau khi phân biệt lời thoại và lời kể vào `runs/long-thu-holdout-96-narrated-outcome/`.
+Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lượt phân biệt lời thoại và lời kể ở `a311261` lưu tại `runs/long-thu-holdout-96-narrated-outcome/`. Lệnh hiện tại lưu lượt xác minh vai trò ở trang liền kề vào `runs/long-thu-holdout-96-evidence-form/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
