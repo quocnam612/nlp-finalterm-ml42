@@ -654,6 +654,52 @@ Chạy lại toàn bộ pipeline với cùng chú giải, corpus, PDF và checkp
 
 Điểm 72/72 là kết quả chấm lại sau khi phân tích lỗi trên chính tập này. Điểm 64/72 là mốc lượt đầu của tập 72 câu mới.
 
+### Bộ 96 câu trên văn bản chính và phần cuối sách
+
+Bộ mới gồm 48 cặp câu hỏi cân bằng A/B, có 48 nhãn nguồn và bằng chứng trải trên 72 trang PDF. Các bản ghi và đoạn in chứa đáp án tách khỏi những bộ đã chú giải. Ba trang 150, 153 và 155 lần đầu được dùng làm trang đáp án. Có 62 câu nối hai trang liền kề. Trong 34 câu còn lại, 26 câu nối hai đoạn in trên cùng trang và 8 câu nối hai bản ghi trong một đoạn in. Đối chứng chỉ dựa vào trang chủ đề, dù được cấp trang của hai phương án, trả lời đúng 34 câu, sai 8 câu và từ chối 54 câu.
+
+Tám câu kiểm tra bốn tiêu đề in ở cuối sách gồm *Lời mộng ký của Lý Ngạn Bật*, *Tự lợi, lợi tha*, *Kết luận* và *Chung yếu ngôn*. Nhãn nguồn của các câu này dựa trên tiêu đề in và được khóa cùng chú giải ở commit `6eaa719` trước khi chấm. Lượt đầu giữ mã suy luận ở `998b007` và dùng lại cùng checkpoint Qwen. Pipeline nhận bản ghi chủ đề và hai mô tả bằng chữ. Để khớp đường dẫn, hệ thống phải xác định đúng nguồn chung, bản ghi đích và trang PDF. [Tập 96 câu](../data/long-thu-holdout-96.tsv) · [Manifest](../data/long-thu-holdout-96-lock.json)
+
+Đối chiếu chỉ mục nguồn với bản in cho thấy cả tám bản ghi ở phần cuối sách mang cùng nhãn `section_viet` là lời bạt của Lưu Thị Chế. Bộ tách mục chỉ xét các tiêu đề có trong danh mục này. Bảy bản ghi được gán về lời bạt, còn một bản ghi ở *Chung yếu ngôn* được gán về *Long Thơ Tịnh Độ* theo tên sách xuất hiện trong câu. Cả tám bản ghi đều định vị được trong lớp chữ PDF. Lỗi xuất hiện ở bước lập phạm vi và gán nguồn trước khi Qwen xếp hạng.
+
+| Cấu hình | Đúng phương án | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: | ---: |
+| TF–IDF và đồ thị | 87/96 | 82/96 | 57/96 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 92/96 | 87/96 | 47/96 |
+| Pipeline trước bước xác minh chi tiết | 92/96 | 89/96 | 77/96 |
+| Pipeline đã khóa | **92/96** | **89/96** | **77/96** |
+| Đồ thị tự trích, cấp sẵn mã ứng viên | 89/96 | 89/96 | 88/96 |
+| Đồ thị dùng nhãn đã đối chiếu PDF, cấp sẵn mã ứng viên | 96/96 | 96/96 | 96/96 |
+
+| Nhóm | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: |
+| Phần chính | 86/88 | 77/88 |
+| Nối qua trang ở phần chính | 52/54 | 47/54 |
+| Nối qua trang, toàn bộ | 55/62 | 47/62 |
+| Cùng trang, khác đoạn in | 26/26 | 23/26 |
+| Cùng đoạn in | 8/8 | 7/8 |
+| Phần cuối sách | 3/8 | 0/8 |
+
+Bước xác minh chi tiết giữ nguyên kết quả so với bước liền trước trên bộ mới. Bản ghi chuẩn xuất hiện trong top 5 ở 90/96 câu, gồm 86/88 câu phần chính. Trong 11 lỗi ở phần chính, hai câu lệch trang, chín câu đúng trang nhưng sai bản ghi, và chín câu đã có bản ghi chuẩn trong top 5. Phép bỏ đoạn chủ đề của Qwen trả lời đúng 48/96 phương án.
+
+| Câu ở phần chính | Lỗi đối chiếu với bản in |
+| --- | --- |
+| 05-A | Trang 31 thay cho trang 32. Chọn lời giải thích việc chấp xác thân thay cho vế dịch thơ ví người tu thành tiên với kẻ giữ xác. |
+| 05-B | Trang 30 thay cho trang 29. Chọn lời phản bác thay cho lời nêu quan niệm khỏi cầu gặp Di Đà. |
+| 10-B | Trang 40. Chọn vế nói hoa sen xuất hiện thay cho vế nói người sinh trong sen thoát luân hồi. |
+| 14-A | Trang 56. Chọn vế nêu số người được khuyên thay cho vế dịch về phước đức của người khuyên. Bản ghi chuẩn vắng ở top 5. |
+| 14-B | Trang 55. Chọn vế nói cả hai chịu khổ luân hồi thay cho vế nêu việc gây thù và báo oán. |
+| 17-A | Trang 59. Chọn lời dẫn vào lời nguyện thay cho câu thệ sẽ không thành Phật nếu điều nguyện chưa thực hiện. |
+| 28-B | Trang 121. Chọn vế kể nhân vật lặp lại việc niệm thay cho vế nói về sau ngủ yên. |
+| 34-A | Trang 103. Chọn vế nói phước đời này thay cho vế nói tránh bậc vãng sanh thấp nhất. |
+| 35-A | Trang 110. Chọn lời ví thức ăn với đồ cho chó thay cho câu kể quả báo sinh làm chó. |
+| 42-B | Trang 135. Chọn câu kể lại điềm mộng thay cho lời răn về của bất nghĩa. Bản ghi chuẩn vắng ở top 5. |
+| 44-A | Trang 137. Chọn lời giải thích ở sau thay cho vế khuyên thương xót người thiếu sáng suốt. |
+
+Ở phần cuối sách, bốn câu sai phương án (45-B, 46-A, 47-A, 48-A), một câu lệch trang (48-B), một câu sai bản ghi trên đúng trang (45-A) và hai câu đúng cả bản ghi lẫn trang nhưng sai nguồn (46-B, 47-B). Chẳng hạn 46-B chọn đúng lời người chép ở trang 151, rồi dẫn về lời bạt của Lưu Thị Chế thay vì *Lời mộng ký của Lý Ngạn Bật*. Đồ thị tự trích chỉ khớp 88/96 đường dẫn ngay cả khi đã biết mã hai ứng viên, với cả tám câu chưa khớp thuộc phần cuối sách.
+
+Tỉ lệ khớp đường dẫn lượt đầu là **80,2%** trên cả bộ và **87,5%** trong phần chính. Tập này kiểm tra đoạn bằng chứng mới trong cùng ấn bản, với các đường dẫn qua trang giới hạn ở hai trang liền kề. Kết quả cho thấy truy hồi trong phần chính thường đưa bản ghi chuẩn vào danh sách ứng viên. Việc chọn đúng vế và nhận diện ranh giới mục cuối sách vẫn ảnh hưởng trực tiếp đến độ chính xác của đường dẫn.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -762,6 +808,13 @@ Lượt đầu trên bộ 72 câu dùng mã ở commit `a2109bd` và lưu tại 
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/out/corpus.jsonl \
+  --checkpoint "$ml42_checkpoint"
+```
+
+Lệnh sau lưu chỉ số và dự đoán của lượt chấm bộ 96 câu vào `runs/long-thu-holdout-96-frozen/`.
+
+```sh
+uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
   --checkpoint "$ml42_checkpoint"
 ```
 

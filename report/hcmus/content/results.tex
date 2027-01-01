@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 410 & Mười ba bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 506 & Mười bốn bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -141,44 +141,45 @@ mẫu câu mới cần một cách chia dữ liệu khác. Qwen dùng cùng chec
 Lăng Nghiêm về vọng tưởng ở trang 144 đưa lượt chấm lại từ 15/16 lên
 16/16 đường dẫn với cùng câu hỏi, nhãn và checkpoint Qwen.
 
-Trên bộ 14 câu, hệ thống ban đầu nhận đúng nguồn ở 4/6 đoạn trích
-lời và 0/8 đoạn dẫn chiếu. Nhận tên kinh sau các từ như tụng và
-chép, rồi truy hồi chỉ “trong kinh ấy”, nâng độ phủ hai cạnh từ
-0/14 lên 14/14. TF--IDF có ngữ cảnh và Qwen cùng điểm sau sửa.
+Trên bộ 14 câu, ban đầu hệ thống nhận đúng nguồn ở 4/6 đoạn trích
+lời và 0/8 đoạn dẫn chiếu. Nhận tên kinh sau các từ như tụng, chép
+và nối tham chiếu “trong kinh ấy” nâng độ phủ hai cạnh từ 0/14 lên 14/14.
 
 Trên bộ 12 câu, phạm vi đoạn in nối được lời dẫn Xuân Thu ở trang 36
-và Đại Bửu Tích ở trang 47. Bộ nhận dạng đạt 8/8 nguồn có tên và để
-trống đúng 7/7 trường hợp còn lại. Kiểm tra vị trí mở đầu sửa được
-lỗi nhầm lời bình Bửu Vương Luận ở trang 61 với đầu lời kể ở trang 60.
+và Đại Bửu Tích ở trang 47. Kiểm tra vị trí mở đầu sửa lỗi dẫn sai
+Bửu Vương Luận ở trang 61 thay cho trang 60.
 
-Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Đối chiếu
-lời dẫn với tiêu đề và truy hồi chỉ chân ngôn nâng độ phủ hai cạnh
-từ 6/16 lên 10/16. Gán nguồn cho mục liệt kê, sách trong lời kể và
-lời giải nghĩa nâng độ phủ lên 16/16. So sánh các đoạn cùng trang
-giúp chọn đúng bản ghi kể việc A Nan cất lời hỏi.
+Bộ 16 câu dùng 10 trang mới và bảy nguồn chưa chú giải. Kiểm tra tiêu đề,
+chân ngôn, mục liệt kê và lời giải nghĩa nâng độ phủ hai cạnh từ 6/16
+lên 10/16 rồi 16/16. So sánh các đoạn cùng trang giúp chọn đúng lời hỏi của A Nan.
 
 Trên mẫu 20 câu, độ phủ cạnh nguồn tăng từ 2/20 lên 20/20. So sánh
-các vế kệ gần nghĩa và hai vế của phép ví nâng lượt chấm lại từ
-18/20 lên 20/20 đường dẫn. Bộ 32 câu từ 23 trang mới đạt 29/32
-đường dẫn và 32/32 trang ở lượt đầu. Lượt chấm lại đạt 32/32
-đường dẫn, gồm 24/24 câu nối qua trang.
+các vế gần nghĩa tăng điểm chấm lại từ 18/20 lên 20/20 đường dẫn.
+Bộ 32 câu từ 23 trang mới đạt 29/32 đường dẫn và 32/32 trang ở lượt đầu.
+Lượt chấm lại đạt 32/32 đường dẫn, gồm 24/24 câu nối qua trang.
 
 Bộ 50 câu đạt 46/50 đường dẫn ở lượt đầu và 48/50 ở lượt chấm lại.
 Trên bộ 64 câu, TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64.
 Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, gồm 29/31 câu nối qua trang.
 
-Hai bộ 32 câu đạt 30/32 và 28/32 đường dẫn ở lượt đầu, rồi cùng
-đạt 32/32 sau phân tích lỗi. Bộ 36 câu tăng từ 27/36 lên 36/36
-sau khi xác minh bản ghi đích. Bộ 72 câu đạt 64/72 đường dẫn ở
-lượt đầu, gồm 38/46 câu qua trang. TF--IDF đạt 55/72. Kiểm tra
-chi tiết được hỏi nâng lượt chấm lại lên 72/72 đường dẫn.
+Hai bộ 32 câu đạt 30/32 và 28/32 đường dẫn ở lượt đầu. Hai bộ
+36 và 72 câu đạt 27/36 và 64/72, với 38/46 câu qua trang đúng
+trên bộ 72. Các lượt chấm lại sau phân tích lỗi đều khớp toàn bộ
+đường dẫn trên chính những bộ này.
+
+Bộ mới 96 câu đạt 89/96 phương án đúng kèm trang và 77/96 đường
+dẫn ở lượt đầu, so với 57/96 đường dẫn của TF--IDF. Hệ thống
+khớp 77/88 đường dẫn trong phần chính, gồm 47/54 câu nối qua
+trang liền kề. Tám câu cuối sách đều sai đường dẫn vì chỉ mục
+bỏ sót ranh giới các mục có tiêu đề riêng.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, những đoạn cùng
-mục thường nhắc lại chủ đề. Xác minh đúng loại chi tiết được hỏi
-giúp chọn câu nêu kết quả giữa các vế gần nghĩa.
+hợp với xếp hạng từ vựng nhẹ hơn. Trên bộ Long Thư mới, bản ghi
+đúng đã nằm trong top 5 ở 9/11 lỗi của phần chính. Kết quả cùng
+ấn bản cho thấy cần nhận đúng ranh giới mục và phân biệt vế nêu
+kết quả với các vế lân cận.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
