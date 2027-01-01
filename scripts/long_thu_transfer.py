@@ -15,12 +15,12 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
-    CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
+    CLAUSE_INSTRUCTION, DETAIL_FORMS, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
     detail_gain, detail_prompts, detail_request, discourse_checks, discourse_gain,
-    endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, narrated_outcome, TURN_START,
+    endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, has_requested_form, narrated_outcome, TURN_START,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
-    comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain,
+    comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
     proposition_check, proposition_gain, speech_context, speech_gain, speech_role,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
@@ -1086,6 +1086,12 @@ def evaluate_requested_details(traces, rows, sources, graph, labels, records, lo
     """Resolve explicit answer slots and discourse roles inside the selected source."""
     previous, method = LAYOUT_ENDPOINT_METHOD, LAYOUT_DETAIL_METHOD
     positions = {row["id"]: index for index, row in enumerate(rows)}
+
+    def form_matches(kind, record):
+        span = spans.get(record)
+        prefix = preceding_in_paragraph(layout, span[0]) if span and kind == "reported_view" else ""
+        return has_requested_form(kind, records[record]["viet"], prefix)
+
     pools, prompts = {}, {}
     for row in traces:
         linked = row["linked_records"].get(previous, {})
@@ -1098,7 +1104,10 @@ def evaluate_requested_details(traces, rows, sources, graph, labels, records, lo
             if request is None:
                 continue
             kind, query, slot = request
-            work = sources[selected][0].work
+            if kind in DETAIL_FORMS and form_matches(kind, selected):
+                continue
+            source, selected_page = sources[selected]
+            work = source.work
             index = positions[selected]
             neighbors = (item["id"] for item in rows[max(0, index - 3):index + 4])
             candidates = dict.fromkeys(chain(neighbors, row["retrieved"][previous][label]))
@@ -1119,6 +1128,10 @@ def evaluate_requested_details(traces, rows, sources, graph, labels, records, lo
                 if kind == "explanation" and "?" in text:
                     continue
                 if kind == "purpose" and abs(offset) > 3:
+                    continue
+                if kind in DETAIL_FORMS and (
+                    abs(sources[candidate][1] - selected_page) != 1 or not form_matches(kind, candidate)
+                ):
                     continue
                 pool.append(candidate)
             if not pool:

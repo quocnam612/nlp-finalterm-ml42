@@ -6,8 +6,9 @@ from cv18_qa import normalized
 from long_thu_evidence import (
     EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, detail_gain, detail_request,
     discourse_checks, discourse_gain,
-    endpoint_clue, endpoint_gain, evidence_views, narrated_outcome, ordered_details, ordered_evidence_checks,
-    preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, proposition_check,
+    endpoint_clue, endpoint_gain, evidence_views, has_requested_form, narrated_outcome, ordered_details,
+    ordered_evidence_checks, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
+    prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
     verify_anchor, verify_clauses, verify_ordered_page,
 )
@@ -64,6 +65,26 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertTrue(matches(outcome, 2))
         self.assertFalse(matches(outcome, 1))
         self.assertFalse(matches("Bấy giờ người khách đóng cửa rồi đi về.", 2))
+
+    def test_translation_clue_checks_the_printed_gloss(self):
+        cue = "vế dịch thơ ví lời nói với tiếng sáo"
+        comment = "Tiếng sáo vang ra ngoài đồng."
+        self.assertEqual(detail_request(cue, comment)[0], "translation")
+        self.assertFalse(has_requested_form("translation", comment))
+        self.assertTrue(has_requested_form("translation", "Nghĩa là: Lời nói như tiếng sáo."))
+        self.assertEqual(detail_gain("translation", (4, 5), (4, 5)), -0.5)
+
+    def test_reported_view_uses_its_local_attribution_and_excludes_a_rejection(self):
+        intro = "Có người nói cây cổ thụ do thần trồng."
+        claim = "Họ tin rằng cây sẽ không rụng lá."
+        next_paragraph = "Nhưng năm rồi cây đã rụng lá."
+        layout = DocumentLayout({1: page((intro, 28, 1), (claim, 28, 1), (next_paragraph, 28, 2))})
+        start, _ = layout.locate(record("claim", claim, 1, ""))
+        next_start, _ = layout.locate(record("reply", next_paragraph, 1, ""))
+        attributed = preceding_in_paragraph(layout, start)
+        self.assertTrue(has_requested_form("reported_view", claim, attributed))
+        self.assertFalse(has_requested_form("reported_view", next_paragraph, preceding_in_paragraph(layout, next_start)))
+        self.assertFalse(has_requested_form("reported_view", "Cây không rụng lá, ấy là không phải lẽ vậy.", attributed))
 
     def test_endpoint_context_must_add_evidence_beyond_the_lead_in(self):
         cue = "vế nêu kết quả, sau khi nhắc việc chuẩn bị"

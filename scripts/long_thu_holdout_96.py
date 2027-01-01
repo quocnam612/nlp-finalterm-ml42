@@ -39,7 +39,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the locked Qwen checkpoint")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-96-narrated-outcome"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-96-evidence-form"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")

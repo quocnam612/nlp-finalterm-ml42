@@ -586,6 +586,11 @@ EXPLICIT_QUESTION_CUE = re.compile(r"^câu (?:hỏi|phản vấn|chất vấn)\b
 CAUSE_DETAIL = re.compile(r"^lời giải(?: thích)? vì sao ", re.IGNORECASE)
 SPEAKER_DETAIL = re.compile(r"^lời .+? giải thích vì sao ", re.IGNORECASE)
 ADVICE_PURPOSE = re.compile(r"^lời khuyên .+? để ", re.IGNORECASE)
+TRANSLATED_PASSAGE_CUE = re.compile(r"^(?:(?:lời|vế|câu|dòng)(?: bản)? dịch|bản dịch)\b")
+REPORTED_VIEW_CUE = re.compile(r"^(?:lời|câu|đoạn) nêu (?:quan niệm|quan điểm|chủ trương)\b")
+VIEW_ATTRIBUTION = re.compile(r"\b(?:người|kẻ|họ)\b.{0,120}\b(?:nói|cho rằng|cho là|nghĩ rằng|nghĩ là)\b")
+VIEW_REJECTION = re.compile(r"[,;.!?]\s*(?:ấy|đó) là không phải\b", re.IGNORECASE)
+DETAIL_FORMS = {"translation", "reported_view"}
 NARRATED_EVENT_CUE = re.compile(r"^(?:(?:lời|câu|đoạn|vế) kể|chuyện)\b")
 DIALOGUE_OPENING = re.compile(r"^\s*[-–—]\s*")
 NARRATION_RESUMES = re.compile(
@@ -602,6 +607,32 @@ DETAIL_CONTEXT_INSTRUCTION = (
     "the speaker, the specific effect, or the exact item being asked for? "
     "Judge what this record adds even if a nearby record discusses the same thing."
 )
+COMPLETE_DETAIL_INSTRUCTION = (
+    "Does the marked Vietnamese record itself supply every specific part of the clue? "
+    "Look for the named comparison and both sides, or the claim and its qualification. "
+    "An explanation on the same topic, a contrast, or a refutation is insufficient. Accept paraphrases in older Vietnamese."
+)
+
+
+def preceding_in_paragraph(layout, start):
+    """Return the printed text before the record in its own paragraph."""
+    first = layout.line_at(start)
+    line = layout.lines[first]
+    if not line.paragraph:
+        return ""
+    while first:
+        prior = layout.lines[first - 1]
+        if (prior.page, prior.paragraph) != (line.page, line.paragraph):
+            break
+        first -= 1
+    return layout.text[layout.starts[first]:start]
+
+
+def has_requested_form(kind, text, preceding=""):
+    """Distinguish a printed gloss or a reported opinion from the surrounding commentary."""
+    if kind == "translation":
+        return bool(GLOSS_PREFIX.match(text) or re.search(r"[“”\"(]\s*nghĩa là\s*:", text, re.IGNORECASE))
+    return not VIEW_REJECTION.search(text) and bool(VIEW_ATTRIBUTION.search(normalized(f"{preceding} {text}")))
 
 
 def narrated_outcome(cue, layout, dialogue_span, outcome_span):
@@ -651,6 +682,10 @@ def detail_request(cue, current):
         return "sequence", main[0], None
     if ADVICE_PURPOSE.match(cue):
         return "purpose", ADVICE_PURPOSE.sub("", cue), None
+    if TRANSLATED_PASSAGE_CUE.match(cue_key):
+        return "translation", cue, None
+    if REPORTED_VIEW_CUE.match(cue_key):
+        return "reported_view", cue, None
     return None
 
 
@@ -662,6 +697,8 @@ def detail_prompts(kind, cue, query, anchor, prefix):
         return ((PROPOSITION_INSTRUCTION, query, anchor), (DETAIL_CONTEXT_INSTRUCTION, cue, anchor))
     if kind == "purpose":
         return ((PROPOSITION_INSTRUCTION, query, marked), (DETAIL_RESPONSE_INSTRUCTION, cue, marked))
+    if kind in DETAIL_FORMS:
+        return ((PROPOSITION_INSTRUCTION, cue, anchor), (COMPLETE_DETAIL_INSTRUCTION, cue, anchor))
     return (
         (ENDPOINT_INSTRUCTION, query, anchor),
         (DETAIL_RESPONSE_INSTRUCTION, query, f"Earlier text: {prefix}\nMarked record: {anchor}"),
@@ -679,6 +716,8 @@ def detail_gain(kind, current, alternative):
         return min(alternative[0] - 0.5, alternative[0] - current[0] - 2, alternative[1] - 1)
     if kind == "sequence":
         return min(alternative[0] - 1, alternative[0] - current[0] - 2, alternative[2] - 1)
+    if kind in DETAIL_FORMS:
+        return min(alternative[0], alternative[1], alternative[1] - current[1] - 0.5)
     return min(alternative[1] - 1, alternative[2] - 1, alternative[1] - current[1] + 1)
 
 
