@@ -253,6 +253,50 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertTrue(matches_annotated_source(sources["b"][0], evidence))
         self.assertFalse(matches_annotated_source(sources["b"][0], {**evidence, "source_heading_page": "2"}))
 
+    def test_back_matter_uses_printed_sections_and_retains_explicit_quotations(self):
+        volume, afterword = "VIỆC LÀM VƯỜN", "LỜI BẠT"
+        story, closing = "CHUYỆN NGƯỜI TRỒNG CÂY (ở làng xưa)", "LỜI KẾT"
+        pages = {
+            1: page(
+                ("1. " + volume, 56, 1), ("Hãy giữ hạt giống.", 28, 2), ("HẾT QUYỂN 1", 120, 3),
+                (afterword, 56, 4), ("Lời tựa của người biên soạn.", 28, 5),
+                (story, 56, 6), ("Nhân vật chăm cây mỗi ngày.", 28, 7),
+                (story, 56, 8), ("Mùa hè đến.", 28, 9),
+            ),
+            2: page(
+                ("Cây bắt đầu ra trái.", 28, 1), ("Người ấy đem trái ra chợ.", 28, 2),
+                ("NHẮC LỜI PHẬT", 145, 4), ("Người ấy dẫn lời kinh.", 28, 5),
+                (closing, 56, 6), ("Toàn bộ sách nói về cách sống.", 28, 7),
+            ),
+        }
+        pages = {
+            number: PageText(contents.text, contents.paragraphs, tuple(
+                {**line, "top": 30 + 35 * index} for index, line in enumerate(contents.lines)
+            ))
+            for number, contents in pages.items()
+        }
+        rows = [
+            record("body", "Hãy giữ hạt giống.", 1, volume),
+            record("afterword", "Lời tựa của người biên soạn.", 1, afterword),
+            record("start", "Nhân vật chăm cây mỗi ngày.", 1, afterword),
+            record("summer", "Mùa hè đến.", 1, afterword),
+            record("fruit", "Cây bắt đầu ra trái.", 2, afterword),
+            record("market", "Người ấy đem trái ra chợ.", 2, afterword),
+            record("quotation", "Người ấy dẫn lời kinh.", 2, afterword),
+            record("closing", "Toàn bộ sách nói về cách sống.", 2, afterword),
+        ]
+        quotation = Citation("Kinh Thơ", "lời kinh", 0, 0, False)
+        mention = Citation("Tên sách", "Toàn bộ sách", 0, 0, False, kind="self_reference")
+        sources, _, _, _ = index_layout_sources(rows, pages, {"quotation": (quotation, 2), "closing": (mention, 2)})
+        self.assertEqual(sources["body"][0].marker, "1. " + volume)
+        self.assertEqual(sources["afterword"][0].marker, afterword)
+        self.assertEqual(sources["start"][0].marker, story)
+        self.assertEqual(sources["summer"], sources["start"])
+        self.assertEqual(sources["fruit"], (sources["start"][0], 2))
+        self.assertEqual(sources["market"], sources["fruit"])
+        self.assertEqual(sources["quotation"], (quotation, 2))
+        self.assertEqual(sources["closing"][0].marker, closing)
+
     def test_verse_scope_includes_translation_and_ends_when_prose_resumes(self):
         heading = "CHUYỆN NGƯỜI TRỒNG CÂY"
         lines = [

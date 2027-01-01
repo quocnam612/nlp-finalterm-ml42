@@ -12,6 +12,9 @@ from long_thu_sources import Citation
 LAYOUT_MODE = "layout"
 LAYOUT_KINDS = {"layout_section", "layout_verse", "layout_story"}
 SECTION_NUMBER = re.compile(r"^\s*\d{1,2}\s*[.)]\s*")
+VOLUME_END = re.compile(r"\bhết quyển \d+$")
+HEADING_QUALIFIER = re.compile(r"\s+\([^()]+\)\s*$")
+PARAGRAPH_GAP = 28
 TRANSLATION_LABELS = {"nghĩa là", "dịch nghĩa", "dịch là"}
 VERSE_LEAD = re.compile(
     r"\b(?:bài kệ(?: (?:niệm|tụng|đọc) (?:một|\d+) biến)? (?:như (?:vầy|sau)|nói|rằng)"
@@ -30,6 +33,7 @@ class Line:
     text: str
     left: float
     paragraph: tuple
+    top: float | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,7 @@ class Scope:
     end: int
     source: Citation
     verse_start: int | None = None
+    printed_only: bool = False
 
 
 class DocumentLayout:
@@ -51,7 +56,7 @@ class DocumentLayout:
             for raw in contents.lines:
                 if not (text := normalized(raw["text"])):
                     continue
-                line = Line(page, raw["text"], raw["left"], tuple(raw.get("paragraph") or ()))
+                line = Line(page, raw["text"], raw["left"], tuple(raw.get("paragraph") or ()), raw.get("top"))
                 self.lines.append(line)
                 self.starts.append(offset)
                 page_lines.append(line)
@@ -87,17 +92,53 @@ def uppercase_heading(text):
     return len(letters) >= 3 and sum(char.isupper() for char in letters) / len(letters) >= .87
 
 
+def spaced_lines(first, second):
+    return first.page != second.page or (
+        first.top is not None and second.top is not None and second.top - first.top >= PARAGRAPH_GAP
+    )
+
+
+def printed_end_heading(layout, index):
+    """Read a prose heading after the last volume's closing line, including wrapped titles."""
+    lines = layout.lines
+    first = lines[index]
+    indent = first.left - layout.margins[first.page]
+    if not 15 <= indent <= 45 or not spaced_lines(lines[index - 1], first):
+        return None
+    stop = index + 1
+    while stop < min(index + 3, len(lines)):
+        previous, line = lines[stop - 1:stop + 1]
+        if (
+            line.page != first.page or line.paragraph != first.paragraph or spaced_lines(previous, line)
+            or not uppercase_heading(HEADING_QUALIFIER.sub("", line.text))
+        ):
+            break
+        stop += 1
+    if stop == len(lines) or not spaced_lines(lines[stop - 1], lines[stop]):
+        return None
+    printed = " ".join(line.text for line in lines[index:stop])
+    return stop, printed, SECTION_NUMBER.sub("", printed)
+
+
 def section_scopes(layout, rows):
-    """Verify corpus headings in the PDF and end each scope at the next heading."""
+    """Ground corpus headings and recover unlisted units in the printed back matter."""
     catalog = defaultdict(set)
     for row in rows:
         if heading := row["extra"].get("section_viet"):
             catalog[normalized(heading)].update(row["extra"]["viet_pdf_pages"])
     headings = []
+    volume_end = max(
+        (index for index, line in enumerate(layout.lines) if VOLUME_END.search(normalized(line.text))),
+        default=len(layout.lines),
+    )
     index = 0
     while index < len(layout.lines):
         first = layout.lines[index]
-        if not uppercase_heading(first.text):
+        if index > volume_end:
+            heading_text = HEADING_QUALIFIER.sub("", first.text)
+        else:
+            heading_text = first.text
+        if not uppercase_heading(heading_text):
             index += 1
             continue
         parts = []
@@ -111,19 +152,31 @@ def section_scopes(layout, rows):
             pages = catalog.get(normalized(title))
             if pages and (first.page in pages or first.page + 1 in pages):
                 best = (index + offset + 1, printed, title)
+        printed_only = best is None and index > volume_end
+        if printed_only:
+            best = printed_end_heading(layout, index)
         if best is None:
             index += 1
             continue
         stop, printed, title = best
+        if printed_only and headings:
+            _, _, previous, _ = headings[-1]
+            if previous.heading_page == first.page and normalized(previous.marker) == normalized(printed):
+                index = stop
+                continue
         source = Citation(
             f"{title.capitalize()} [tr. {first.page}]", printed, 0, 0, False,
             kind="layout_section", heading_page=first.page,
         )
-        headings.append((layout.starts[index], layout.starts[stop], source))
+        start = index if printed_only else stop
+        headings.append((layout.starts[index], layout.starts[start], source, printed_only))
         index = stop
     ends = [heading[0] for heading in headings]
     ends.append(layout.starts[-1])
-    return [Scope(start, end, source) for (_, start, source), end in zip(headings, ends[1:], strict=True)]
+    return [
+        Scope(start, end, source, printed_only=printed_only)
+        for (_, start, source, printed_only), end in zip(headings, ends[1:], strict=True)
+    ]
 
 
 def verse_scopes(layout, located, sections, inherited):
@@ -209,16 +262,21 @@ def index_layout_sources(rows, pages, inherited):
     for row, (start, end) in located:
         record = row["id"]
         pages = row["extra"]["viet_pdf_pages"]
-        if record in sources or len(pages) != 1:
+        if len(pages) != 1:
             continue
         index = bisect_right(starts, start) - 1
+        section = sections[index] if index >= 0 and end <= sections[index].end else None
+        if record in sources and not (
+            section and section.printed_only and sources[record][0].kind == "self_reference"
+        ):
+            continue
         candidates = [scope for scope in nested if scope.start <= start and end <= scope.end]
         if candidates:
             scope = min(candidates, key=lambda item: item.end - item.start)
-        elif index >= 0 and end <= sections[index].end:
-            scope = sections[index]
+        elif section:
+            scope = section
             heading = normalized(SECTION_NUMBER.sub("", scope.source.marker))
-            if heading != normalized(row["extra"].get("section_viet") or ""):
+            if not scope.printed_only and heading != normalized(row["extra"].get("section_viet") or ""):
                 continue
         else:
             continue

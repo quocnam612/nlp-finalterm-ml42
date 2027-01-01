@@ -1,4 +1,4 @@
-"""Run the locked Long Thư pipeline on 96 questions, including printed appendix headings."""
+"""Evaluate Long Thư on 96 locked questions, including printed back-matter headings."""
 
 import argparse
 import json
@@ -10,8 +10,8 @@ from long_thu_independent import write_predictions
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import paragraph_location, read_page_texts
 from long_thu_transfer import (
-    BOOK, LAYOUT_DETAIL_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, corpus_rows, normalized, read_annotations, run,
-    sha256, validate_test_lock,
+    ATTRIBUTION_LOCK, BOOK, LAYOUT_DETAIL_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, corpus_rows, normalized,
+    read_annotations, run, sha256, validate_test_lock,
 )
 
 
@@ -39,7 +39,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the locked Qwen checkpoint")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-96-frozen"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-96-printed-scopes"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -71,7 +71,8 @@ def main():
         row["foil_on_topic_page"] = any(item["page"] == topic["page"] and item["record"] != target for item in options)
         row["genre"] = evidence["genre"]
     metrics.update(
-        split="holdout-96", pipeline_commit=PIPELINE_COMMIT, primary_method=method,
+        split="holdout-96", frozen_pipeline_commit=PIPELINE_COMMIT, primary_method=method,
+        attribution_manifest_sha256=sha256(ATTRIBUTION_LOCK),
         baseline_method=LAYOUT_ENDPOINT_METHOD, evidence_pages=pages,
         new_evidence_pages=sorted({item["page"] for item in annotations} - earlier_pages),
         cited_works=len({item["work"] for item in annotations}),
