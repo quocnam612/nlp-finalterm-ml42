@@ -1,0 +1,28 @@
+{
+  "pipeline_commit": "b0d1f60220233f4cf268766384568dfd546d1354",
+  "files": {
+    "scripts/long_thu_holdout_72.py": "52aabfb5d089f3758fccc2ae79ac7a29cfeaea637dc6c8a05a85b8ecb2d2535e",
+    "data/long-thu-holdout-72.tsv": "7c571f4e856f80e40d59574e5eb7f43d88e377a7b6aeddd7bc21ef9f0c48147c",
+    "data/long-thu-transfer.tsv": "f070174e3a82d25dbee39aa8bd97dc1e8084cf6d4d580ef0da587d77e048c812",
+    "data/long-thu-test.tsv": "fbcb53106885d6abf70d160befdae2d1809d14328a4273798a2c8bedd55608f6",
+    "data/long-thu-holdout.tsv": "76d94e871dd65c190bf9562d361e0507e1abf70603fc21f23d1d5d43f873545f",
+    "data/long-thu-independent-qa.tsv": "50b64e90e74c85aa0405501b0e6d2707c57b867e6141935675c5e9872f0fc0f5",
+    "data/long-thu-independent-sources.tsv": "ac093819bdf2d005bca37638e3dc732166eba8f2cad4a63ed02f62e9861e2bfc",
+    "data/long-thu-generalization.tsv": "18b62e44ad3208ab439ca3178ad5eaff6079bfaf9543d5f47b2880d5271f15b9",
+    "data/long-thu-fresh.tsv": "0fcf831f765d8c912d064438ce4009c1a724898544e3f212ea6df30c80dae64f",
+    "data/long-thu-unseen.tsv": "fc3ab16c151c8fee385ebc804b4399002e76f118d2fc7571be7a9cacb905c816",
+    "data/long-thu-broad.tsv": "585abfa113595094cd75aac90a6885bca0f9c0564f8b44c341bd437b4843212c",
+    "data/long-thu-extended-50.tsv": "a19f915e706a7ec779c60d3044041a7899e651674d7b6361f61b1773e712b9b8",
+    "data/long-thu-diverse-64.tsv": "9ae166a272ec37744212457828c08c40aeca277afac19c62d5cea5d68d15d17e",
+    "data/long-thu-boundary-32.tsv": "62928f721376e9207b8cc7e756e188c244e3f65741e7f0368e11225622432464",
+    "data/long-thu-matched-32.tsv": "c353e40943188379708da6ab6927f8b4afd1b806ccad7418fa19d7a0388e0eb7",
+    "data/long-thu-same-page-36.tsv": "d763511964476565568fcdf5ac714372a558b99760a1e6647ef89daf22b0a670",
+    "data/long-thu-same-page-36-lock.json": "af28f6f508eb9fa2b26cd4fb831051b2979e4f4c5b665ac661bdb5726b7b69e0",
+    "data/long-thu-attribution-lock.json": "1b7a1d52638b3e0be6b54b5a605c440c545a04b2ede9b3db7fd8ba3453512726",
+    "data/long-thu-test-lock.json": "050c51dd444dee74ed957b11fa5774f2c62d7316895d49d05060b02df0a5bc7d",
+    "scripts/long_thu_generalization.py": "d02fc502cdd567653b20baa626661d29d4c767b14c2c18e4191b7313b7431216",
+    "scripts/long_thu_independent.py": "eee744697053f7f5fc6c0bd0143256b88f2192ab0a76bacabfd15ec75e01bb68",
+    "scripts/long_thu_matched.py": "f680f695ed3c6eb7da88789db48fa5901c24df1904f6a3e933d2ab88ee3b1aeb",
+    "scripts/long_thu_same_page.py": "b0a45eab77e4ba5ca2cf5712609ecd75bf8c6c5cda8bc131bb3d53ebb9bba0c4"
+  }
+}
