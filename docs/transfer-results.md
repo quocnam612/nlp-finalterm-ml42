@@ -718,6 +718,20 @@ Từ dấu hết quyển cuối, bộ tách mục dùng kiểu chữ, độ th�
 
 Lượt chấm lại ở commit `a9e366a` dùng cùng chú giải, corpus, PDF và checkpoint. Cả 88 dự đoán ở phần chính giống lượt đầu. Bảy câu cuối sách khớp thêm đường dẫn. Câu 45-A đã về đúng nguồn *Lời mộng ký của Lý Ngạn Bật* và đúng trang 150. Hệ thống chọn lời dặn Ngạn Bật dậy ăn cháo, còn đoạn bằng chứng chuẩn kể việc ông đã thức dậy, ăn cháo và khỏi bệnh. Điểm 84/96 (87,5%) là kết quả chấm lại sau khi sửa lỗi nguồn trên chính bộ này.
 
+#### Chấm lại sau khi phân biệt lời thoại và lời kể
+
+Ở 45-A, bản ghi chuẩn đã đứng thứ hai trong danh sách truy hồi. Hai bản ghi chia sẻ phần nói về ăn cháo và khỏi bệnh. Bản in cho thấy lời dặn nằm cuối đoạn mở bằng dấu gạch đầu lời thoại, còn câu kể mở đầu đoạn kế tiếp bằng “Bấy giờ”. Khi gợi ý yêu cầu một sự việc đã được kể, bước chọn bản ghi kiểm tra đoạn liền sau trong cùng nguồn và trang. Hệ thống ưu tiên câu mở đầu lời kể nếu PDF xác nhận có ranh giới đoạn và câu kể lặp lại phần lớn nội dung hành động ở cuối lời thoại.
+
+| Chỉ số trên cùng 96 câu | Sau sửa nguồn | Sau phân biệt lời thoại và lời kể |
+| --- | ---: | ---: |
+| Đúng phương án và trang | 94/96 | 94/96 |
+| Khớp đường dẫn | 84/96 | **85/96** |
+| Khớp đường dẫn nối qua trang | 54/62 | 55/62 |
+| Khớp đường dẫn ở phần chính | 77/88 | 77/88 |
+| Khớp đường dẫn ở phần cuối sách | 7/8 | **8/8** |
+
+Lượt chấm lại ở commit `a311261` dùng cùng chú giải, corpus, PDF và checkpoint. Câu 45-A chọn đúng bản ghi `g1-long-thu-d78573565870` ở trang 150. Hai câu 45-A và 45-B dùng chung mô tả ứng viên, nên bản ghi phía A thay đổi ở cả hai câu. Dự đoán cuối của 45-B và 94 câu còn lại giống lượt trước. Mười một lỗi còn lại nằm ở phần chính, gồm hai câu lệch trang và chín câu đúng trang nhưng sai bản ghi.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -829,7 +843,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lệnh hiện tại lưu lượt chấm lại sau khi sửa phạm vi mục cuối sách vào `runs/long-thu-holdout-96-printed-scopes/`.
+Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi mục cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lệnh hiện tại lưu lượt chấm lại sau khi phân biệt lời thoại và lời kể vào `runs/long-thu-holdout-96-narrated-outcome/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
