@@ -591,6 +591,54 @@ Bước mới xét lại gợi ý tìm vế hoặc lời giải trong mục đã
 
 Lượt chạy toàn bộ pipeline với cùng chú giải, corpus, PDF và checkpoint sửa đúng cả chín câu trong bảng lỗi. Hai câu lệch trang 03-B và 06-A trở về trang 28 và 34. Bảy câu còn lại chọn đúng bản ghi trên trang đã dự đoán. 27 câu vốn đúng giữ nguyên đầu ra. Phép kiểm tra riêng bước mới trên đầu ra đã lưu của bộ ghép mục liền kề giữ 32/32 đường dẫn. Điểm 36/36 của bộ mới là điểm chấm lại sau phân tích lỗi trên chính bộ đó.
 
+### Bộ 72 câu kiểm tra khả năng tổng quát
+
+Bộ mới gồm 36 cặp gợi ý, cân bằng 36 đáp án A và 36 đáp án B. Bằng chứng trải trên 54 trang PDF và 36 mục. Các đoạn chứa câu trả lời tách khỏi toàn bộ chú giải trước đó. Hai trang 42 và 62 được dùng làm trang đáp án lần đầu. Hai câu thuộc lời thuật ở trang 122 dùng lại dấu hiệu ghi người thuật và có đoạn bằng chứng mới.
+
+Đối chiếu tiêu đề in cho thấy 18 mục thực sự mới, tương ứng 36 câu. Manifest và nhãn câu hỏi giữ nguyên. Khi đọc nhóm theo mục, hai tên mới trong JSON thô được quy về mục đã gặp. “Khuyến dưỡng tằm giả” từng được chú giải là “Khuyến dưỡng tàm giả” và “Khuyến quới nhân” từng có bản ghi kiểm tra gán nguồn.
+
+Bộ gồm 24 câu nghị luận, 20 câu về lời khuyên, 20 câu truyện và 8 câu hướng dẫn thực hành. Có 46 câu cần nối qua trang và 26 câu có hai đầu đường dẫn trên cùng trang. Trong nhóm cùng trang, 16 câu dùng hai bản ghi trong một đoạn in và 10 câu dùng hai đoạn in khác nhau. Đối chứng được cấp trang của hai phương án và chỉ dựa vào trang chủ đề trả lời đúng 26 câu, sai 4 câu và từ chối 42 câu.
+
+Mã suy luận giữ ở commit `b0d1f60`. Bộ câu hỏi và mã chấm được khóa tại `a2109bd` trước lượt chấm. [Tập 72 câu](../data/long-thu-holdout-72.tsv) · [Manifest](../data/long-thu-holdout-72-lock.json)
+
+| Cấu hình | Đúng phương án | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: | ---: |
+| TF–IDF theo bản ghi | 67/72 | 62/72 | 55/72 |
+| TF–IDF có ngữ cảnh | 68/72 | 63/72 | 23/72 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 71/72 | 68/72 | 44/72 |
+| Pipeline trước bước xác minh bản ghi đích | 72/72 | 69/72 | 63/72 |
+| Pipeline đã khóa | **72/72** | **69/72** | **64/72** |
+| Đồ thị tự trích khi được cấp đúng mã bản ghi | 72/72 | 72/72 | 72/72 |
+
+| Nhóm | Khớp đường dẫn |
+| --- | ---: |
+| Nối qua trang | 38/46 |
+| Cùng trang, khác đoạn in | 10/10 |
+| Cùng trang, cùng đoạn in | 16/16 |
+| Mục mới sau đối chiếu tiêu đề | 34/36 |
+| Mục đã gặp | 30/36 |
+| Qua trang trong mục mới | 16/18 |
+| Qua trang trong mục đã gặp | 22/28 |
+| Nghị luận | 23/24 |
+| Truyện | 19/20 |
+| Lời khuyên | 16/20 |
+| Hướng dẫn thực hành | 6/8 |
+
+Bản ghi chuẩn nằm trong top 5 ở 71/72 câu. Bước xác minh bản ghi đích sửa 33-A bằng cách chọn câu giải thích năm uẩn che khuất chân tánh. Ở 07-A, nó đổi sang đoạn nêu phép ví cỗ xe nhỏ, còn đoạn chuẩn nằm ở vế tiếp nói chiếc xe chỉ chở được một người. Cả 63 dự đoán vốn khớp đường dẫn ở bước trước giữ kết quả đúng.
+
+| Câu | Lỗi theo nhãn đã khóa |
+| --- | --- |
+| 04-B | Trang 38 thay cho trang 39. Chọn câu hỏi dẫn nhập thay cho vế nói biết lúc lâm chung. |
+| 07-A | Trang 55. Chọn vế đưa ra hình ảnh cỗ xe nhỏ thay cho vế nêu số người được chở. |
+| 08-B | Trang 56. Chọn vế nêu số người được khuyên tu thay cho danh xưng “chân Bồ Tát” ở vế tiếp. Đây là câu duy nhất thiếu bản ghi chuẩn trong top 5. |
+| 15-A | Trang 87. Chọn lời kể thấy người hỏi và Phật đáp thay cho lời giải rõ đã có thiên nhãn và chưa có thiên nhĩ. |
+| 22-B | Trang 91 thay cho trang 93. Chọn lời mở đầu khuyên người làm nghề thuốc thay cho câu cuối mời họ noi gương người thầy thuốc. |
+| 26-A | Trang 100. Chọn vế nói phước hiện đời thay cho vế nêu bậc vãng sanh về sau. |
+| 27-B | Trang 104. Chọn vế nói thời giờ qua nhanh thay cho vế nói thân khó gìn giữ. |
+| 30-B | Trang 110 thay cho trang 111. Chọn lời nói gột nghiệp từ miệng thay cho lời nói về điều tai nghe. |
+
+Tập 72 câu cho phép kiểm tra lần đầu trên nhiều mục của cùng ấn bản. Cả tám lỗi thuộc nhóm qua trang, gồm ba lỗi lệch trang và năm lỗi đúng trang nhưng sai bản ghi. Kết quả 38/46 trên nhóm qua trang cho thấy khả năng nối bằng chứng còn phụ thuộc việc phân biệt các vế gần nghĩa.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -692,6 +740,13 @@ Lượt đầu trên bộ 36 câu dùng mã ở commit `e27e322` và lưu tại 
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_same_page.py ../group1/out/corpus.jsonl \
+  --checkpoint "$ml42_checkpoint"
+```
+
+Lượt đầu trên bộ 72 câu lưu tại `runs/long-thu-holdout-72-frozen/`.
+
+```sh
+uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/out/corpus.jsonl \
   --checkpoint "$ml42_checkpoint"
 ```
 

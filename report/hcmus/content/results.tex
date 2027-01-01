@@ -15,7 +15,7 @@ và ảnh hưởng của giới hạn tìm kiếm trên đồ thị lớn.
 \textbf{Dữ liệu} & \textbf{Câu test} & \textbf{Phạm vi} \\
 \midrule
 Vi Chánh, CV18 & 40 & 18 tác phẩm được dẫn, khác nhóm dev. Có 20 câu hỏi số trang dùng trong so sánh theo sách. \\
-Long Thư Tịnh Độ Văn & 338 & Mười hai bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
+Long Thư Tịnh Độ Văn & 410 & Mười ba bộ câu hỏi và 15 bản ghi kiểm tra nhận dạng nguồn. \\
 PathQuestion-3H & 424 & Tách theo thực thể chủ đề, gồm 4.202 câu train và 572 câu dev. \\
 MetaQA-3H Vanilla & 14.274 & Toàn bộ test chính thức. Đồ thị có 134.741 dòng gốc và 133.582 cạnh thuận duy nhất. \\
 \bottomrule
@@ -167,18 +167,18 @@ Bộ 50 câu đạt 46/50 đường dẫn ở lượt đầu và 48/50 ở lư�
 Trên bộ 64 câu, TF--IDF khớp 47/64 đường dẫn và Qwen khớp 57/64.
 Kiểm tra đoạn trước bản ghi nâng lượt chấm lại lên 61/64, gồm 29/31 câu nối qua trang.
 
-Hai bộ 32 câu nối qua trang đạt 30/32 và 28/32 đường dẫn ở lượt
-đầu, rồi cùng đạt 32/32 sau phân tích lỗi. Bộ mới gồm 36 câu có
-bản ghi nhiễu cùng trang đáp án. Lượt đầu đạt 34/36 phương án và
-trang, 27/36 đường dẫn. Xác minh bản ghi đích nâng lượt chấm lại
-lên 36/36 đường dẫn.
+Hai bộ 32 câu đạt 30/32 và 28/32 đường dẫn ở lượt đầu, rồi cùng
+đạt 32/32 sau phân tích lỗi. Bộ 36 câu tăng từ 27/36 lên 36/36
+sau khi xác minh bản ghi đích. Trên bộ 72 câu mới, pipeline đã
+khóa đạt 64/72 đường dẫn, gồm 38/46 câu qua trang và 26/26 câu
+cùng trang. TF--IDF theo bản ghi khớp 55/72 đường dẫn.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Trên Long Thư, cùng một trang
-có thể chứa vế dẫn và vế nêu kết quả. So sánh khi ẩn bản ghi
-giúp kiểm tra chi tiết do chính bản ghi được chọn cung cấp.
+hợp với xếp hạng từ vựng nhẹ hơn. Bộ 72 câu Long Thư còn ba lỗi
+lệch trang và năm lỗi chọn nhầm đoạn trên trang đúng. Đồ thị nối
+đúng cả 72 câu khi được cấp bản ghi chuẩn.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
