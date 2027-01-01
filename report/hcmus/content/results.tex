@@ -167,19 +167,17 @@ Hai bộ 32 câu đạt 30/32 và 28/32 đường dẫn ở lượt đầu. Hai 
 trên bộ 72. Các lượt chấm lại sau phân tích lỗi đều khớp toàn bộ
 đường dẫn trên chính những bộ này.
 
-Bộ mới 96 câu đạt 89/96 phương án đúng kèm trang và 77/96 đường
-dẫn ở lượt đầu, so với 57/96 đường dẫn của TF--IDF. Hệ thống
-khớp 77/88 đường dẫn trong phần chính, gồm 47/54 câu nối qua
-trang liền kề. Tám câu cuối sách đều sai đường dẫn vì chỉ mục
-bỏ sót ranh giới các mục có tiêu đề riêng.
+Bộ 96 câu đạt 77/96 đường dẫn ở lượt đầu, so với 57/96 của TF--IDF.
+Nhận diện tiêu đề in cuối sách nâng lượt chấm lại lên 84/96 đường
+dẫn và 94/96 phương án đúng kèm trang. Phần cuối sách tăng từ 0/8
+lên 7/8 đường dẫn, phần chính đạt 77/88 ở cả hai lượt.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Trên bộ Long Thư mới, bản ghi
-đúng đã nằm trong top 5 ở 9/11 lỗi của phần chính. Kết quả cùng
-ấn bản cho thấy cần nhận đúng ranh giới mục và phân biệt vế nêu
-kết quả với các vế lân cận.
+hợp với xếp hạng từ vựng nhẹ hơn. Trên bộ Long Thư mới, đồ thị
+khớp 96/96 đường dẫn khi cấp đúng mã ứng viên. Câu còn sai ở cuối
+sách đã đúng nguồn, nhưng chọn lời dặn thay cho câu kể kết quả.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},

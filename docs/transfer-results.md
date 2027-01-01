@@ -700,6 +700,24 @@ Bước xác minh chi tiết giữ nguyên kết quả so với bước liền t
 
 Tỉ lệ khớp đường dẫn lượt đầu là **80,2%** trên cả bộ và **87,5%** trong phần chính. Tập này kiểm tra đoạn bằng chứng mới trong cùng ấn bản, với các đường dẫn qua trang giới hạn ở hai trang liền kề. Kết quả cho thấy truy hồi trong phần chính thường đưa bản ghi chuẩn vào danh sách ứng viên. Việc chọn đúng vế và nhận diện ranh giới mục cuối sách vẫn ảnh hưởng trực tiếp đến độ chính xác của đường dẫn.
 
+#### Chấm lại sau khi nhận diện tiêu đề in ở cuối sách
+
+Từ dấu hết quyển cuối, bộ tách mục dùng kiểu chữ, độ thụt lề và khoảng cách dòng trong PDF để nhận ra tiêu đề bị thiếu trong `section_viet`. Mỗi mục kéo dài đến tiêu đề kế tiếp, kể cả khi sang trang. Tiêu đề lặp trên cùng trang giữ nguyên phạm vi. Trích dẫn rõ nguồn vẫn giữ liên kết riêng. Khi một đoạn chỉ nhắc tên quyển sách mà nằm trong một mục mới nhận ra, nguồn của đoạn là mục chứa nó.
+
+Đối chiếu toàn bộ corpus cho thấy các thay đổi nguồn tập trung ở trang 148–155. Phép thử cấp sẵn mã hai ứng viên nâng số đường dẫn khớp từ 88/96 lên 96/96, trong đó phần cuối sách tăng từ 0/8 lên 8/8. Hai nhãn trong bộ 14 câu cũ (`long-thu-fresh.tsv`, trang 149 và 152) dùng tên sách được nhắc trong đoạn làm nguồn. Chúng khác với phạm vi mục in mà bản mới nhận diện. Chú giải gốc của các bộ được giữ để đối chiếu kết quả lịch sử.
+
+| Chỉ số trên cùng 96 câu | Lượt đầu | Lượt chấm lại |
+| --- | ---: | ---: |
+| Đúng phương án | 92/96 | 96/96 |
+| Đúng phương án và trang | 89/96 | 94/96 |
+| Khớp đường dẫn | 77/96 | **84/96** |
+| Khớp đường dẫn nối qua trang | 47/62 | 54/62 |
+| Khớp đường dẫn ở phần chính | 77/88 | 77/88 |
+| Khớp đường dẫn ở phần cuối sách | 0/8 | **7/8** |
+| Bản ghi chuẩn trong top 5 | 90/96 | 94/96 |
+
+Lượt chấm lại ở commit `a9e366a` dùng cùng chú giải, corpus, PDF và checkpoint. Cả 88 dự đoán ở phần chính giống lượt đầu. Bảy câu cuối sách khớp thêm đường dẫn. Câu 45-A đã về đúng nguồn *Lời mộng ký của Lý Ngạn Bật* và đúng trang 150. Hệ thống chọn lời dặn Ngạn Bật dậy ăn cháo, còn đoạn bằng chứng chuẩn kể việc ông đã thức dậy, ăn cháo và khỏi bệnh. Điểm 84/96 (87,5%) là kết quả chấm lại sau khi sửa lỗi nguồn trên chính bộ này.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -811,7 +829,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lệnh sau lưu chỉ số và dự đoán của lượt chấm bộ 96 câu vào `runs/long-thu-holdout-96-frozen/`.
+Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lệnh hiện tại lưu lượt chấm lại sau khi sửa phạm vi mục cuối sách vào `runs/long-thu-holdout-96-printed-scopes/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
