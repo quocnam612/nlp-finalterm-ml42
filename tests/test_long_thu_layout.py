@@ -6,12 +6,12 @@ from cv18_qa import normalized
 from long_thu_evidence import (
     EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, detail_gain, detail_request,
     discourse_checks, discourse_gain,
-    endpoint_clue, endpoint_gain, evidence_views, ordered_details, ordered_evidence_checks,
+    endpoint_clue, endpoint_gain, evidence_views, narrated_outcome, ordered_details, ordered_evidence_checks,
     preceding_comparison, preceding_documents, preceding_gain, prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
     verify_anchor, verify_clauses, verify_ordered_page,
 )
-from long_thu_layout import index_layout_sources, matches_annotated_source
+from long_thu_layout import DocumentLayout, index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
 from long_thu_transfer import (
     LAYOUT_PROPOSITION_METHOD, ground_layout_evidence, localize_layout_evidence, recover_section_candidates,
@@ -48,6 +48,22 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertIsNone(detail_request(cue, "Cửa có bản lề quay nhẹ."))
         self.assertGreater(detail_gain("explanation", (-8, -9), (-2, -1)), 0)
         self.assertLessEqual(detail_gain("explanation", (-8, -9), (-5, -1)), 0)
+
+    def test_narrated_outcome_follows_dialogue_in_a_new_printed_paragraph(self):
+        dialogue = "Anh mở cửa rồi bước vào phòng."
+        outcome = "Bấy giờ người khách mở cửa rồi bước vào phòng."
+        cue = "lời kể người khách vào phòng qua cửa"
+
+        def matches(text, paragraph):
+            layout = DocumentLayout({1: page(("— " + dialogue, 28, 1), (text, 28, paragraph))})
+            return narrated_outcome(
+                cue, layout, layout.locate(record("speech", dialogue, 1, "")),
+                layout.locate(record("event", text, 1, "")),
+            )
+
+        self.assertTrue(matches(outcome, 2))
+        self.assertFalse(matches(outcome, 1))
+        self.assertFalse(matches("Bấy giờ người khách đóng cửa rồi đi về.", 2))
 
     def test_endpoint_context_must_add_evidence_beyond_the_lead_in(self):
         cue = "vế nêu kết quả, sau khi nhắc việc chuẩn bị"

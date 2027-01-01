@@ -17,7 +17,7 @@ from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
     CLAUSE_INSTRUCTION, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
     detail_gain, detail_prompts, detail_request, discourse_checks, discourse_gain,
-    endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, TURN_START,
+    endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, narrated_outcome, TURN_START,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
     comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain,
@@ -1082,7 +1082,7 @@ def evaluate_record_endpoints(traces, rows, sources, views, graph, labels, recor
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
-def evaluate_requested_details(traces, rows, sources, graph, labels, records, locators, checkpoint):
+def evaluate_requested_details(traces, rows, sources, graph, labels, records, locators, checkpoint, layout, spans):
     """Resolve explicit answer slots and discourse roles inside the selected source."""
     previous, method = LAYOUT_ENDPOINT_METHOD, LAYOUT_DETAIL_METHOD
     positions = {row["id"]: index for index, row in enumerate(rows)}
@@ -1155,7 +1155,18 @@ def evaluate_requested_details(traces, rows, sources, graph, labels, records, lo
             gains = {candidate: detail_gain(kind, support[cue, kind, selected], support[cue, kind, candidate])
                      for candidate in candidates}
             best = max(gains, key=gains.get, default=selected)
-            revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+            if gains.get(best, 0) <= 0:
+                best = selected
+                index = positions[selected] + 1
+                if index < len(rows):
+                    following = rows[index]["id"]
+                    if (
+                        following != row["topic"] and sources.get(following) == sources[selected]
+                        and sources[selected][0].kind == "layout_section" and selected in spans and following in spans
+                        and narrated_outcome(cue, layout, spans[selected], spans[following])
+                    ):
+                        best = following
+            revised.append({**item, "record": best})
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
@@ -1557,7 +1568,8 @@ def run(args):
         recover_section_candidates(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
         evaluate_discourse_evidence(traces, rows, sources, views, graph, labels, records, locators, args.checkpoint)
         evaluate_record_endpoints(traces, rows, sources, views, graph, labels, records, locators, args.checkpoint)
-        evaluate_requested_details(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
+        evaluate_requested_details(traces, rows, sources, graph, labels, records, locators, args.checkpoint,
+                                   layout, positions)
 
     outcomes = {}
     for method in traces[0]["methods"]:

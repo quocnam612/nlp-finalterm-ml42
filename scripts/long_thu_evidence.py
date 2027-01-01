@@ -586,6 +586,11 @@ EXPLICIT_QUESTION_CUE = re.compile(r"^câu (?:hỏi|phản vấn|chất vấn)\b
 CAUSE_DETAIL = re.compile(r"^lời giải(?: thích)? vì sao ", re.IGNORECASE)
 SPEAKER_DETAIL = re.compile(r"^lời .+? giải thích vì sao ", re.IGNORECASE)
 ADVICE_PURPOSE = re.compile(r"^lời khuyên .+? để ", re.IGNORECASE)
+NARRATED_EVENT_CUE = re.compile(r"^(?:(?:lời|câu|đoạn|vế) kể|chuyện)\b")
+DIALOGUE_OPENING = re.compile(r"^\s*[-–—]\s*")
+NARRATION_RESUMES = re.compile(
+    r"^(?:bấy giờ|lúc (?:ấy|đó|bấy giờ)|khi (?:ấy|đó)|(?:sáng|chiều|tối|đêm|ngày) hôm sau|sau đó)\b",
+)
 DETAIL_RESPONSE_INSTRUCTION = (
     "Can the marked Vietnamese excerpt answer the specific question implicit in the clue? "
     "Look for the requested number, name, result, reason, or other precise detail in the marked record itself. "
@@ -597,6 +602,36 @@ DETAIL_CONTEXT_INSTRUCTION = (
     "the speaker, the specific effect, or the exact item being asked for? "
     "Judge what this record adds even if a nearby record discusses the same thing."
 )
+
+
+def narrated_outcome(cue, layout, dialogue_span, outcome_span):
+    """Recognize when the next printed paragraph narrates the action just stated in dialogue."""
+    if not NARRATED_EVENT_CUE.match(normalized(cue)):
+        return False
+    start, end = dialogue_span
+    outcome_start, outcome_end = outcome_span
+    outcome_line = layout.line_at(outcome_start)
+    if end + 1 != outcome_start or layout.starts[outcome_line] != outcome_start:
+        return False
+
+    previous, following = layout.lines[outcome_line - 1:outcome_line + 1]
+    if previous.page != following.page or not previous.paragraph or previous.paragraph == following.paragraph:
+        return False
+    first = outcome_line - 1
+    while first:
+        line = layout.lines[first - 1]
+        if (line.page, line.paragraph) != (previous.page, previous.paragraph):
+            break
+        first -= 1
+    if start < layout.starts[first] or not DIALOGUE_OPENING.match(layout.lines[first].text):
+        return False
+
+    outcome = layout.text[outcome_start:outcome_end]
+    if not NARRATION_RESUMES.match(outcome):
+        return False
+    dialogue = layout.text[start:end].split()
+    required = max(5, (2 * len(dialogue) + 2) // 3)
+    return len(dialogue) >= required and dialogue[-required:] == outcome.split()[-required:]
 
 
 def detail_request(cue, current):
