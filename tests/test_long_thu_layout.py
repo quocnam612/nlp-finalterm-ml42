@@ -9,7 +9,7 @@ from long_thu_evidence import (
     discourse_checks, discourse_gain,
     endpoint_clue, endpoint_gain, evidence_views, explicit_role_gain, explicit_role_request, fulfills_explicit_role,
     has_requested_form, matches_record_form, narrated_outcome, ordered_details, requested_record_form,
-    section_record_gain, should_verify_role,
+    matches_section_detail, section_detail_request, section_record_gain, should_verify_role,
     ordered_evidence_checks, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
     prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
@@ -39,6 +39,21 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_record_detail_distinguishes_a_quoted_opening_from_a_similar_phrase(self):
+        cue = "câu mở bằng cụm “Nay ta nghiệm xét”, rồi nêu lời khuyên"
+        request = section_detail_request(cue)
+        self.assertEqual(request, ("opening", "nay ta nghiệm xét"))
+        self.assertTrue(matches_section_detail(*request, "Nay ta nghiệm xét, việc ấy cần làm."))
+        self.assertFalse(matches_section_detail(*request, "Có người nói: nay ta nghiệm xét việc ấy."))
+
+    def test_record_detail_preserves_recurrence_separately_from_quantity(self):
+        request = section_detail_request("lời nhắc đọc hai câu mỗi ngày")
+        self.assertEqual(request, ("frequency", "ngày"))
+        self.assertTrue(matches_section_detail(*request, "Hằng ngày, đọc hai câu."))
+        self.assertTrue(matches_section_detail(*request, "Ngày nào cũng đọc hai câu."))
+        self.assertFalse(matches_section_detail(*request, "Tự mình đọc hai câu."))
+        self.assertFalse(matches_section_detail(*request, "Mỗi tuần đọc hai câu."))
+
     def test_section_record_requires_the_requested_direction_in_a_definition(self):
         cue = "lời giải về loại quả báo ở đời sau do việc làm đời này"
         form = requested_record_form(cue)

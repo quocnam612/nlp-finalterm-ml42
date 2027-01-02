@@ -11,7 +11,7 @@ from long_thu_independent import evidence_locations, write_predictions
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import paragraph_location, read_page_texts
 from long_thu_transfer import (
-    ATTRIBUTION_LOCK, BOOK, INTENT_GRAPH_METHOD, LAYOUT_SECTION_METHOD, LAYOUT_SECTION_RECORD_METHOD,
+    ATTRIBUTION_LOCK, BOOK, INTENT_GRAPH_METHOD, LAYOUT_SECTION_CUE_METHOD, LAYOUT_SECTION_RECORD_METHOD,
     PDF, TEST_LOCK, corpus_rows, load_reviewed, normalized, read_annotations, run, sha256, validate_test_lock,
 )
 
@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the frozen Qwen model")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-near-match-48-volume-boundaries"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-near-match-48-cue-verified"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -104,7 +104,7 @@ def main():
     evidence_pages, earlier_works, same_paragraph = validate_dataset(annotations, records, pages, args.pdf)
 
     metrics, rows = run(args)
-    method = LAYOUT_SECTION_RECORD_METHOD
+    method = LAYOUT_SECTION_CUE_METHOD
     exact_by_pair = Counter()
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-near-match-48-", 1)
@@ -127,7 +127,7 @@ def main():
     }
     metrics.update(
         split="near-match-48", frozen_pipeline_commit=PIPELINE_COMMIT, primary_method=method,
-        baseline_method=LAYOUT_SECTION_METHOD, evidence_pages=evidence_pages,
+        baseline_method=LAYOUT_SECTION_RECORD_METHOD, evidence_pages=evidence_pages,
         annotation_manifest_sha256=sha256(LOCK),
         cited_works=len(work_labels), new_work_labels=len(work_labels - earlier_works),
         exact_pairs=sum(exact == 2 for exact in exact_by_pair.values()),

@@ -642,6 +642,33 @@ FORMAL_CONTRAST = re.compile(
 PRESENT_LIFE = r"(?:đời|kiếp) (?:này|nay|hiện tại)"
 LATER_LIFE = r"(?:đời|kiếp) (?:sau|kế tiếp|tới)"
 NEGATIVE_TERM = re.compile(r"\b(?:bất|không|chưa|chẳng|thiếu|chớ)\b")
+QUOTED_OPENING = re.compile(
+    r'\bmở (?:đầu )?bằng (?:cụm(?: từ)? |lời |câu )?[“"]([^”"]+)[”"]', re.IGNORECASE,
+)
+RECURRENCE = re.compile(r"\b(?:mỗi|hằng|hàng) (ngày|đêm|tuần|tháng|năm|bữa|buổi)\b")
+INITIAL_DETAIL = re.compile(r"\bbắt đầu (?:từ|bằng|với) (.+)$", re.IGNORECASE)
+
+
+def section_detail_request(cue):
+    """Extract a detail that distinguishes otherwise similar records in one section."""
+    if phrase := QUOTED_OPENING.search(cue):
+        return "opening", normalized(phrase[1])
+    if frequency := RECURRENCE.search(normalized(cue)):
+        return "frequency", frequency[1]
+    if focus := INITIAL_DETAIL.search(cue):
+        return "initial_detail", focus[1]
+    return None
+
+
+def matches_section_detail(kind, detail, text):
+    anchor = normalized(text)
+    if kind == "opening":
+        return bool(detail) and f"{anchor} ".startswith(f"{detail} ")
+    if kind == "frequency":
+        return any(match[1] == detail for match in RECURRENCE.finditer(anchor)) or bool(
+            re.search(rf"\b{re.escape(detail)} nào (?:cũng|đều)\b", anchor)
+        )
+    return True
 
 
 def requested_record_form(cue):

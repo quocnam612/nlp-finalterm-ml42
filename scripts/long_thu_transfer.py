@@ -24,7 +24,8 @@ from long_thu_evidence import (
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
     comparison_prompts, explanation_prompts, matches_record_form, preceding_comparison, preceding_documents,
     preceding_gain, preceding_in_paragraph, requested_record_form,
-    proposition_check, proposition_gain, section_record_gain, speech_context, speech_gain, speech_role,
+    matches_section_detail, proposition_check, proposition_gain, section_detail_request,
+    section_record_gain, speech_context, speech_gain, speech_role,
     MARKED_RECORD_RETRIEVAL_INSTRUCTION, RECORD_FORM_INSTRUCTION, RECORD_RETRIEVAL_INSTRUCTION,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
@@ -56,6 +57,7 @@ LAYOUT_ADJACENT_METHOD = "joint_context_qwen_layout_adjacent_verified"
 LAYOUT_EXPLICIT_ROLE_METHOD = "joint_context_qwen_layout_explicit_role_verified"
 LAYOUT_SECTION_METHOD = "joint_context_qwen_layout_section_verified"
 LAYOUT_SECTION_RECORD_METHOD = "joint_context_qwen_layout_section_record_verified"
+LAYOUT_SECTION_CUE_METHOD = "joint_context_qwen_layout_section_cue_verified"
 INTENT_GRAPH_METHOD = "intent_graph_linked"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
@@ -1569,6 +1571,77 @@ def evaluate_section_records(traces, rows, records, sources, layout, spans, sect
             save_layout_revision(row, previous, method, choices, linked, graph, labels, records, locators, sections)
 
 
+def verify_section_cue_details(traces, records, sections, section_graph, lexical, checkpoint):
+    """Resolve distinguishing wording, frequency, and the start of a described sequence."""
+    previous, method = LAYOUT_SECTION_RECORD_METHOD, LAYOUT_SECTION_CUE_METHOD
+    graph, labels, locators, titles = section_graph
+    positions = {record: index for index, record in enumerate(records)}
+    members = defaultdict(list)
+    for record, title in titles.items():
+        members[title].append(record)
+    requests, prompts = [], {}
+
+    for row in traces:
+        current = row["methods"][previous]
+        row["methods"][method] = current
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        linked = row["linked_records"][previous]
+        row["linked_records"][method] = linked
+        topic, selected, label = row["topic"], current.get("record"), current["choice"]
+        title = titles.get(topic)
+        if not section_question(row) or not title or titles.get(selected) != title:
+            continue
+        if sum(titles.get(record) == title for record in linked.values()) != 1:
+            continue
+        cue = next(choice["text"] for choice in row["choices"] if choice["label"] == label)
+        request = section_detail_request(cue)
+        if request is None:
+            continue
+        kind, detail = request
+        compare = kind == "initial_detail"
+        if not compare and matches_section_detail(kind, detail, records[selected]["viet"]):
+            continue
+        candidates = [
+            record for record in members[title] if record not in (topic, selected)
+            and matches_section_detail(kind, detail, records[record]["viet"])
+        ]
+        candidates.sort(key=lambda record: -lexical[cue][positions[record]])
+        candidates = candidates[:12]
+        if not candidates:
+            continue
+        requests.append((row, label, cue, selected, compare, candidates))
+        scored_records = [selected, *candidates] if compare else candidates
+        for record in scored_records:
+            text = records[record]["viet"]
+            prompts[cue, record] = [(RECORD_RETRIEVAL_INSTRUCTION, cue, text)]
+            if compare:
+                prompts[cue, record].extend(((CLAUSE_INSTRUCTION, detail, text), (PROPOSITION_INSTRUCTION, detail, text)))
+
+    if not prompts:
+        return
+    logits = iter(score_compatibility(chain.from_iterable(prompts.values()), checkpoint, 32))
+    support = {key: tuple(islice(logits, len(checks))) for key, checks in prompts.items()}
+    for row, label, cue, selected, compare, candidates in requests:
+        def gain(record):
+            direct, *focus = support[cue, record]
+            if not compare:
+                return direct - 1
+            old_direct, *old_focus = support[cue, selected]
+            return min(
+                direct - 1, direct - old_direct - 2,
+                *(new - old - 1.5 for new, old in zip(focus, old_focus, strict=True)),
+            )
+
+        best = max(candidates, key=gain)
+        if gain(best) > 0:
+            linked = row["linked_records"][previous]
+            choices = [{**choice, "record": linked[choice["label"]]} for choice in row["choices"]]
+            revised = [{**choice, "record": best} if choice["label"] == label else choice for choice in choices]
+            save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sections)
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1958,6 +2031,9 @@ def run(args):
         if args.llm:
             evaluate_section_records(
                 traces, rows, records, sources, layout, positions, section_graph, cue_scores, args.checkpoint,
+            )
+            verify_section_cue_details(
+                traces, records, layout.section_sources, section_graph, cue_scores, args.checkpoint,
             )
 
     outcomes = {}
