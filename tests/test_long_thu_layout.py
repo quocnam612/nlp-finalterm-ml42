@@ -4,7 +4,8 @@ from unittest.mock import patch
 
 from cv18_qa import normalized
 from long_thu_evidence import (
-    EvidenceView, anchor_checks, clue_clauses, contrast_checks, contrast_gain, detail_gain, detail_request,
+    EvidenceView, adjacent_gain, adjacent_request, anchor_checks, clue_clauses, contrast_checks, contrast_gain,
+    detail_gain, detail_request,
     discourse_checks, discourse_gain,
     endpoint_clue, endpoint_gain, evidence_views, has_requested_form, narrated_outcome, ordered_details,
     ordered_evidence_checks, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
@@ -85,6 +86,23 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertTrue(has_requested_form("reported_view", claim, attributed))
         self.assertFalse(has_requested_form("reported_view", next_paragraph, preceding_in_paragraph(layout, next_start)))
         self.assertFalse(has_requested_form("reported_view", "Cây không rụng lá, ấy là không phải lẽ vậy.", attributed))
+
+    def test_adjacent_clause_focus_retains_the_outcome_and_drops_its_setup(self):
+        self.assertEqual(
+            adjacent_request("vế kể kết quả về sau của người đã tập luyện"), ("vế kể kết quả về sau", False),
+        )
+        self.assertEqual(
+            adjacent_request("vế nhắc việc đi qua cầu, mở sang phần nói về ngôi làng"),
+            ("vế nhắc việc đi qua cầu", True),
+        )
+        self.assertIsNone(adjacent_request("lời của người đi qua cầu"))
+
+    def test_adjacent_clause_requires_own_support_and_a_second_signal(self):
+        current = (-4, -3, 3)
+        self.assertGreater(adjacent_gain(current, (0, 2, 2)), 0)
+        self.assertGreater(adjacent_gain(current, (-4, 2, 5)), 0)
+        self.assertLessEqual(adjacent_gain(current, (-4, 2, 3)), 0)
+        self.assertLessEqual(adjacent_gain(current, (1, -2, 5)), 0)
 
     def test_endpoint_context_must_add_evidence_beyond_the_lead_in(self):
         cue = "vế nêu kết quả, sau khi nhắc việc chuẩn bị"

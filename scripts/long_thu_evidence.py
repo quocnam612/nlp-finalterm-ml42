@@ -721,6 +721,49 @@ def detail_gain(kind, current, alternative):
     return min(alternative[1] - 1, alternative[2] - 1, alternative[1] - current[1] + 1)
 
 
+ADJACENT_CUE = re.compile(r"^(?:vế|lời rút ra|bài học)\b", re.IGNORECASE)
+RESULT_OR_ADVICE_CUE = re.compile(r"^vế (?:(?:bản dịch )?(?:nêu|kể) (?:kết quả|quả báo|phước)|khuyên)\b")
+RESULT_BACKGROUND = re.compile(r"\s+(?:của người|khi|sau khi|vì)\s+")
+NEXT_POINT = re.compile(r"[,;]\s*(?:mở sang|chuyển sang|dẫn sang)\s+")
+LESSON_LEAD = re.compile(r"^lời rút ra\b.*?,\s*")
+MARKED_CLAUSE_INSTRUCTION = (
+    "Kiểm tra chính phần được đánh dấu có nêu thông tin mà gợi ý yêu cầu hay không. "
+    "Phân biệt vế nêu sự việc, kết quả, lời khuyên, câu điều kiện, lời giải thích và vế dẫn vào. "
+    "Nếu thông tin nằm ở phần trước hoặc phần sau thì trả lời no. Chấp nhận lối nói cổ và cách diễn đạt lại."
+)
+
+
+def adjacent_request(cue):
+    """Isolate the requested clause and detect when it should lead into the next clause."""
+    if not ADJACENT_CUE.match(cue):
+        return None
+    parts = NEXT_POINT.split((endpoint_clue(cue) or (cue, ""))[0], maxsplit=1)
+    focus = parts[0]
+    if RESULT_OR_ADVICE_CUE.match(normalized(cue)):
+        focus = RESULT_BACKGROUND.split(focus, maxsplit=1)[0]
+    return LESSON_LEAD.sub("", focus), len(parts) == 2
+
+
+def adjacent_prompts(focus, anchor, before, after):
+    document = f"Phần trước: {before}\nBản ghi: {anchor}\nPhần sau: {after}"
+    return (
+        (ENDPOINT_INSTRUCTION, focus, anchor),
+        (COMPLETE_DETAIL_INSTRUCTION, focus, anchor),
+        (MARKED_CLAUSE_INSTRUCTION, focus, document),
+    )
+
+
+def adjacent_gain(current, alternative):
+    """Require better standalone support plus corroboration from another evidence check."""
+    current_direct, current_complete, current_marked = current
+    direct, complete, marked = alternative
+    return min(
+        complete + 1,
+        complete - current_complete - 1.5,
+        max(direct - current_direct, marked - current_marked) - 1.5,
+    )
+
+
 def verse_views(layout, scopes, positions, sources):
     """Describe each verse record and pair gloss lines only in a balanced printed block."""
     by_work = defaultdict(list)

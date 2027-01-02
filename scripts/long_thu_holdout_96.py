@@ -10,7 +10,7 @@ from long_thu_independent import write_predictions
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import paragraph_location, read_page_texts
 from long_thu_transfer import (
-    ATTRIBUTION_LOCK, BOOK, LAYOUT_DETAIL_METHOD, LAYOUT_ENDPOINT_METHOD, PDF, corpus_rows, normalized,
+    ATTRIBUTION_LOCK, BOOK, LAYOUT_ADJACENT_METHOD, LAYOUT_DETAIL_METHOD, PDF, corpus_rows, normalized,
     read_annotations, run, sha256, validate_test_lock,
 )
 
@@ -39,7 +39,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the locked Qwen checkpoint")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-96-evidence-form"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-holdout-96-adjacent-verified"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -57,7 +57,7 @@ def main():
     earlier_pages = {item["page"] for file in PREVIOUS for item in read_annotations(file)}
 
     metrics, rows = run(args)
-    method = LAYOUT_DETAIL_METHOD
+    method = LAYOUT_ADJACENT_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-holdout-96-", 1)
         topic, *options = row["pdf_evidence"]
@@ -73,7 +73,7 @@ def main():
     metrics.update(
         split="holdout-96", frozen_pipeline_commit=PIPELINE_COMMIT, primary_method=method,
         attribution_manifest_sha256=sha256(ATTRIBUTION_LOCK),
-        baseline_method=LAYOUT_ENDPOINT_METHOD, evidence_pages=pages,
+        baseline_method=LAYOUT_DETAIL_METHOD, evidence_pages=pages,
         new_evidence_pages=sorted({item["page"] for item in annotations} - earlier_pages),
         cited_works=len({item["work"] for item in annotations}),
         new_work_labels=len({item["work"] for item in annotations} - earlier_works),

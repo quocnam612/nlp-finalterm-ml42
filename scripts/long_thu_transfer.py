@@ -15,7 +15,8 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
-    CLAUSE_INSTRUCTION, DETAIL_FORMS, anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
+    CLAUSE_INSTRUCTION, DETAIL_FORMS, adjacent_gain, adjacent_prompts, adjacent_request,
+    anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
     detail_gain, detail_prompts, detail_request, discourse_checks, discourse_gain,
     endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, has_requested_form, narrated_outcome, TURN_START,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
@@ -48,6 +49,7 @@ LAYOUT_CANDIDATE_METHOD = "joint_context_qwen_layout_candidate_recovery"
 LAYOUT_DISCOURSE_METHOD = "joint_context_qwen_layout_discourse_verified"
 LAYOUT_ENDPOINT_METHOD = "joint_context_qwen_layout_endpoint_verified"
 LAYOUT_DETAIL_METHOD = "joint_context_qwen_layout_detail_verified"
+LAYOUT_ADJACENT_METHOD = "joint_context_qwen_layout_adjacent_verified"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
     "The passage may use older spellings, classical Buddhist terms, or Sino-Vietnamese equivalents of modern words."
@@ -1183,6 +1185,69 @@ def evaluate_requested_details(traces, rows, sources, graph, labels, records, lo
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
+def evaluate_adjacent_records(traces, rows, sources, graph, labels, records, locators, checkpoint):
+    """Resolve adjacent prose clauses without moving the answer to another work or page."""
+    previous, method = LAYOUT_DETAIL_METHOD, LAYOUT_ADJACENT_METHOD
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    pools, prompts = {}, {}
+
+    def neighbor_text(index, source):
+        if 0 <= index < len(rows):
+            row = rows[index]
+            if sources.get(row["id"]) == source:
+                return row["viet"][-400:]
+        return ""
+
+    for row in traces:
+        linked = row["linked_records"].get(previous, {})
+        endpoints = row["linked_records"].get(LAYOUT_ENDPOINT_METHOD, {})
+        for choice in row["choices"]:
+            label = choice["label"]
+            selected = linked.get(label)
+            request = adjacent_request(choice["text"])
+            # A prior revision already established an explicit answer slot or discourse role.
+            if request is None or selected is None or selected != endpoints.get(label):
+                continue
+            source = sources[selected]
+            if source[0].kind != "layout_section":
+                continue
+            focus, asks_for_lead = request
+            index = positions[selected]
+            candidates = [
+                rows[i]["id"] for i in (index - 1, index + 1) if 0 <= i < len(rows)
+                and rows[i]["id"] != row["topic"] and sources.get(rows[i]["id"]) == source
+                and (i > index or asks_for_lead or rows[i]["viet"].rstrip().endswith(SENTENCE_END))
+            ]
+            if not candidates:
+                continue
+            pools[row["id"], label] = focus, candidates
+            for record in (selected, *candidates):
+                if (focus, record) not in prompts:
+                    offset = positions[record]
+                    prompts[focus, record] = adjacent_prompts(
+                        focus, records[record]["viet"], neighbor_text(offset - 1, source), neighbor_text(offset + 1, source),
+                    )
+
+    support = {}
+    if prompts:
+        scores = iter(score_compatibility(chain.from_iterable(prompts.values()), checkpoint, 32))
+        support = {key: tuple(islice(scores, len(checks))) for key, checks in prompts.items()}
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [{**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]]
+        revised = []
+        for item in choices:
+            selected = item["record"]
+            focus, candidates = pools.get((row["id"], item["label"]), (None, ()))
+            gains = {record: adjacent_gain(support[focus, selected], support[focus, record]) for record in candidates}
+            best = max(gains, key=gains.get, default=selected)
+            revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1583,6 +1648,7 @@ def run(args):
         evaluate_record_endpoints(traces, rows, sources, views, graph, labels, records, locators, args.checkpoint)
         evaluate_requested_details(traces, rows, sources, graph, labels, records, locators, args.checkpoint,
                                    layout, positions)
+        evaluate_adjacent_records(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
 
     outcomes = {}
     for method in traces[0]["methods"]:
