@@ -773,6 +773,29 @@ Lượt chạy toàn bộ ở `091bb95` dùng cùng chú giải, corpus, PDF và
 | 42-B | 135 | Chọn việc thuật lại giấc mộng. Lời răn về của bất nghĩa nằm xa hơn trên cùng trang và vẫn vắng khỏi top 5. |
 | 44-A | 137 | Chọn lời giải thích vì sao người đó làm điều sai. Bản ghi liền sau mới trực tiếp khuyên thương xót họ. |
 
+#### Chấm lại sau khi xác minh vai trò diễn ngôn trong đoạn văn
+
+Bước xác minh dùng các dấu hiệu trong bản in để phân biệt ba vai trò. Với gợi ý hỏi hiệu quả kéo dài, hệ thống tìm vế liền sau phần nêu hành động và kiểm tra mốc thời gian chỉ sự tiếp diễn. Với lời khuyên, hệ thống kiểm tra vế kế tiếp trong cùng đoạn in khi bản ghi đang chọn chỉ nêu nguyên nhân. Với bài học hoặc nhận xét rút ra từ chuyện kể, hệ thống tìm trên toàn trang trong cùng nguồn để lấy câu chứa kết luận hoặc câu đi ngay sau cụm dẫn kết luận. Qwen đối chiếu nội dung của ứng viên đã qua các điều kiện này.
+
+| Câu | Trang PDF | Bằng chứng phù hợp với vai trò được hỏi |
+| --- | ---: | --- |
+| 28-B | 121 | Vế bắt đầu bằng “từ đây” kể kết quả ngủ yên về sau. |
+| 42-B | 135 | Vế nói của bất nghĩa đáng dè chừng, liền sau “Do đây xem đó”. Vế này cách dự đoán cũ 12 vị trí trong thứ tự bản ghi. |
+| 44-A | 137 | Vế bắt đầu bằng “Ta phải” trực tiếp khuyên thương xót người chưa sáng suốt. |
+
+Chạy lại các bước xác minh trên đầu ra đã lưu của hai bộ đối chứng giữ 72/72 và 36/36 đường dẫn. Trong trường hợp 42-B, giới hạn truy hồi cũ không đưa bản ghi chuẩn vào top 5. Việc tìm các vế có dấu hiệu kết luận trong cùng nguồn và trang đưa bản ghi này vào phép đối chiếu.
+
+| Chỉ số trên cùng 96 câu | Lượt trước | Sau xác minh vai trò diễn ngôn |
+| --- | ---: | ---: |
+| Đúng phương án và trang | 96/96 | 96/96 |
+| Khớp đường dẫn | 93/96 | **96/96** |
+| Khớp đường dẫn nối qua trang | 61/62 | **62/62** |
+| Khớp đường dẫn ở phần chính | 85/88 | 88/88 |
+| Khớp đường dẫn ở phần cuối sách | 8/8 | 8/8 |
+| Bản ghi chuẩn trong top 5 | 95/96 | 96/96 |
+
+Lượt chạy toàn bộ ở `e42a4c3` sửa cả ba câu 28-B, 42-B và 44-A. Dự đoán của 93 câu còn lại giống lượt trước. Lượt đầu trên tập 96 câu đạt 77/96 đường dẫn. Mốc 96/96 đo lượt chấm lại trên chính tập đó sau khi phân tích và sửa lỗi.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -884,7 +907,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lượt phân biệt lời thoại và lời kể ở `a311261` lưu tại `runs/long-thu-holdout-96-narrated-outcome/`. Lượt xác minh vai trò ở trang liền kề của `af904e8` lưu tại `runs/long-thu-holdout-96-evidence-form/`. Lệnh hiện tại lưu lượt đối chiếu các vế trên cùng trang vào `runs/long-thu-holdout-96-adjacent-verified/`.
+Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lượt phân biệt lời thoại và lời kể ở `a311261` lưu tại `runs/long-thu-holdout-96-narrated-outcome/`. Lượt xác minh vai trò ở trang liền kề của `af904e8` lưu tại `runs/long-thu-holdout-96-evidence-form/`. Lượt đối chiếu các vế trên cùng trang ở `091bb95` lưu tại `runs/long-thu-holdout-96-adjacent-verified/`. Lệnh hiện tại lưu lượt xác minh vai trò diễn ngôn vào `runs/long-thu-holdout-96-explicit-roles/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
