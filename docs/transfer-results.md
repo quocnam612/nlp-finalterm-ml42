@@ -918,6 +918,25 @@ Trong chú giải hiệu chỉnh, bản ghi giải thích bốn bản dịch đ�
 
 Lượt đầu cuối ở `b2fb3fc` trả đúng cả hai bản ghi đích ở trang 39 và dẫn qua phần mở đầu Quyển 2. Cả bốn câu thuộc hai cặp đã hiệu chỉnh đều khớp. Bộ mới có 40 câu cùng trang chủ đề và 8 câu qua trang liền kề, trong đó 7/8 đường dẫn qua trang khớp. Ba lỗi còn lại thuộc 02-A, 02-B và 08-A như lượt đầu.
 
+#### Chấm lại sau khi đối chiếu chi tiết phân biệt trong gợi ý
+
+Sau khi chọn phương án và mục in, pipeline kiểm tra riêng cụm từ mở đầu được trích và chu kỳ lặp nếu gợi ý nêu rõ. Với gợi ý chỉ bước đầu trong một trình tự, Qwen chấm nội dung cả gợi ý và chấm riêng vế mô tả bước đó. Hệ thống đối chiếu các ứng viên trong cùng mục, giữ bản ghi cung cấp chính chi tiết dùng để phân biệt.
+
+Chú giải 02-B được làm rõ bằng cụm mở đầu *Do đây mà nghiệm xét* vì trang 17 và trang 18 có câu hỏi gần như lặp lại. Đây là một gợi ý chung cho cặp 02-A và 02-B. Trang và bản ghi đáp án của cả 48 câu giữ nguyên theo phiên bản đã hiệu chỉnh ranh giới quyển. Có 46 câu cùng đầu vào để so sánh trực tiếp với lượt trước.
+
+Lượt đầu cuối ở `27058ec` dùng cùng checkpoint Qwen3-Reranker-0.6B. Cấu hình cũ chạy với gợi ý đã làm rõ vẫn đạt 45/48 đường dẫn trong cùng lượt đánh giá. Bước mới sửa cả ba điểm chọn sai bản ghi.
+
+| Độ đo | Lượt sửa ranh giới quyển | Lượt xác minh chi tiết |
+| --- | ---: | ---: |
+| Đúng phương án | 48/48 | **48/48** |
+| Đúng phương án và trang PDF | 46/48 | **48/48** |
+| Khớp đường dẫn bằng chứng | 45/48 | **48/48** |
+| Khớp đường dẫn trên 46 câu cùng đầu vào | 45/46 | **46/46** |
+
+02-A chọn câu nêu *chánh tâm, tu thân* ở trang 28. 02-B chọn câu có cụm mở đầu được yêu cầu ở trang 18. 08-A chọn lời nhắc niệm mười câu *mỗi ngày* ở trang 54. Nhóm qua trang khớp 8/8. Nhóm bản ghi nhiễu nằm cùng đoạn in với đáp án khớp 35/35.
+
+Áp dụng riêng bước mới trên các đầu ra đã lưu cho kết quả 48/48, 72/72 và 96/96 đường dẫn ở ba bộ trước. Điểm 48/48 trên bộ này đến từ lượt chấm lại sau khi đã phân tích lỗi và điều chỉnh một gợi ý.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -1043,7 +1062,7 @@ uv run --locked --extra models python scripts/long_thu_hard_48.py ../group1/out/
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu của bộ có bản ghi nhiễu sát đáp án dùng chú giải và lệnh ở `4f0dd4e`, với đầu ra trong `runs/long-thu-near-match-48-frozen/`. Lệnh hiện tại dùng chú giải đã hiệu chỉnh và lưu lượt chấm lại tại `runs/long-thu-near-match-48-volume-boundaries/`.
+Lượt đầu của bộ có bản ghi nhiễu sát đáp án dùng chú giải và lệnh ở `4f0dd4e`, với đầu ra trong `runs/long-thu-near-match-48-frozen/`. Lượt hiệu chỉnh ranh giới quyển ở `b2fb3fc` lưu tại `runs/long-thu-near-match-48-volume-boundaries/`. Lệnh hiện tại lưu lượt xác minh chi tiết phân biệt tại `runs/long-thu-near-match-48-cue-verified/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_near_match.py ../group1/out/corpus.jsonl \
