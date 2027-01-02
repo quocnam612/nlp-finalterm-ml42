@@ -830,6 +830,23 @@ Lượt đầu khớp 37/48 đường dẫn (77,1%). Bước xác minh vai trò 
 
 Ở 03-B, đoạn chủ đề trang 20 nêu việc hiểu nhân quả để tránh điều dữ. Phương án nhiễu nằm ở trang 18. Pipeline nối qua mục *Tịnh độ khởi lòng tin thứ hai* tới đúng phép ví tội hoa héo rụng và phước quả thành tựu ở trang 23. Kết quả của nhóm cách ít nhất hai trang cho thấy pipeline nối được bằng chứng xa trong cùng mục in. Tỉ lệ khớp của nhóm này dựa trên 16 câu, với thành phần mục khác nhóm hai trang liền kề.
 
+#### Chấm lại sau khi nối bản ghi với mục in chứa nó
+
+Chỉ mục lưu cả nguồn trích cụ thể và mục in bao quanh mỗi bản ghi định vị được trong PDF. Với câu hỏi tìm đoạn trong cùng mục, đường dẫn đi từ bản ghi chủ đề qua mục in tới bản ghi đích và trang PDF. Khi nguồn trích thu hẹp danh sách ứng viên, hệ thống tìm thêm bản ghi trong mục in. Qwen đối chiếu gợi ý với bản ghi đứng riêng và với bản ghi có vế trước làm ngữ cảnh. Nếu đoạn chủ đề đã thuộc đúng mục in, một bản ghi đích được bước xác minh bằng chứng chọn lại trong mục đó được ưu tiên giữ.
+
+Lượt chạy đầu cuối ở `2514cea` dùng lại bộ 48 câu, PDF và checkpoint Qwen ban đầu. Kết quả của cấu hình cũ được tái lập trong cùng lượt chạy.
+
+| Độ đo | Lượt đầu | Chấm lại |
+| --- | ---: | ---: |
+| Đúng phương án | 45/48 | **48/48** |
+| Đúng phương án và trang PDF | 42/48 | **46/48** |
+| Khớp đường dẫn bằng chứng | 37/48 (77,1%) | **41/48 (85,4%)** |
+| Khớp đường dẫn khi cấp sẵn hai mã ứng viên | 44/48 | **48/48** |
+
+Cả bốn câu lỗi gán nguồn đã khớp đường dẫn. Hai câu 14-B và 15-B nối qua mục Duy Ngạn, lần lượt đến trang 79 và 80. Hai câu 16-B và 17-B nối qua mục *Khuyến thất nữ*, lần lượt đến trang 113 và 112. Nhóm trang liền kề vì vậy tăng từ 24/32 lên 28/32 đường dẫn. Nhóm cách ít nhất hai trang đạt 13/16. Bản ghi chuẩn xuất hiện trong top 5 ở 43/48 câu.
+
+Câu 02-A đã đúng phương án và trang 20. Nó thuộc nhóm năm câu đúng trang nhưng lấy sai bản ghi, cùng với 05-B, 18-A, 19-A và 23-A. Hai câu lệch trang là 04-B (29 thay vì 27) và 11-A (34 thay vì 35). Điểm 41/48 phản ánh lượt chấm lại trên chính bộ đã dùng để phân tích lỗi. Áp dụng riêng bước mới lên đầu ra đã lưu của hai bộ cũ cho kết quả 72/72 và 96/96 đường dẫn.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -948,7 +965,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lệnh dưới đây chấm bộ 48 câu mới và lưu đầu ra ở `runs/long-thu-hard-48-frozen/`.
+Lượt đầu trên bộ 48 câu dùng mã ở `c8799f3` và lưu đầu ra ở `runs/long-thu-hard-48-frozen/`. Lệnh hiện tại lưu lượt chấm lại với liên kết đến mục in ở `runs/long-thu-hard-48-section-contained/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_hard_48.py ../group1/out/corpus.jsonl \
