@@ -22,8 +22,10 @@ from long_thu_evidence import (
     explicit_role_request, fulfills_explicit_role, has_requested_form, narrated_outcome, should_verify_role, TURN_START,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
-    comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
-    proposition_check, proposition_gain, speech_context, speech_gain, speech_role,
+    comparison_prompts, explanation_prompts, matches_record_form, preceding_comparison, preceding_documents,
+    preceding_gain, preceding_in_paragraph, requested_record_form,
+    proposition_check, proposition_gain, section_record_gain, speech_context, speech_gain, speech_role,
+    MARKED_RECORD_RETRIEVAL_INSTRUCTION, RECORD_FORM_INSTRUCTION, RECORD_RETRIEVAL_INSTRUCTION,
 )
 from long_thu_layout import LAYOUT_KINDS, LAYOUT_MODE, index_layout_sources, matches_annotated_source
 from long_thu_sources import (
@@ -53,6 +55,7 @@ LAYOUT_DETAIL_METHOD = "joint_context_qwen_layout_detail_verified"
 LAYOUT_ADJACENT_METHOD = "joint_context_qwen_layout_adjacent_verified"
 LAYOUT_EXPLICIT_ROLE_METHOD = "joint_context_qwen_layout_explicit_role_verified"
 LAYOUT_SECTION_METHOD = "joint_context_qwen_layout_section_verified"
+LAYOUT_SECTION_RECORD_METHOD = "joint_context_qwen_layout_section_record_verified"
 INTENT_GRAPH_METHOD = "intent_graph_linked"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
@@ -1466,6 +1469,104 @@ def evaluate_section_containment(traces, rows, records, sources, sections, lexic
         save_layout_revision(
             row, previous, method, choices, revised, graph, labels, records, locators, sections, recompute_path=True,
         )
+    return graph, labels, locators, titles
+
+
+def evaluate_section_records(traces, rows, records, sources, layout, spans, section_graph, lexical, checkpoint):
+    """Resolve the answer to a specific record within its established printed section."""
+    previous, method = LAYOUT_SECTION_METHOD, LAYOUT_SECTION_RECORD_METHOD
+    sections = layout.section_sources
+    graph, labels, locators, titles = section_graph
+    members = defaultdict(list)
+    for record, title in titles.items():
+        members[title].append(record)
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    requests, prompts = [], {}
+    for row in traces:
+        current = row["methods"][previous]
+        row["methods"][method] = current
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        linked = row["linked_records"][previous]
+        row["linked_records"][method] = linked
+        topic, selected, label = row["topic"], current.get("record"), current["choice"]
+        title = titles.get(topic)
+        if not section_question(row) or not title or titles.get(selected) != title:
+            continue
+        if sum(titles.get(record) == title for record in linked.values()) != 1:
+            continue
+        choices = [{**choice, "record": linked[choice["label"]]} for choice in row["choices"]]
+        cue = next(choice["text"] for choice in choices if choice["label"] == label)
+        pool = [record for record in members[title] if record != topic and records[record]["viet"]]
+        ranked = sorted(pool, key=lambda record: -lexical[cue][positions[record]])
+        candidates = list(dict.fromkeys([
+            selected, *ranked[:12], *(record for record in row["retrieved"][previous][label] if record in pool),
+        ]))
+        requests.append((row, choices, label, cue, selected, candidates))
+        for record in candidates:
+            prompts.setdefault((cue, record), None)
+
+    def examples():
+        for cue, record in prompts:
+            anchor = records[record]["viet"]
+            index = positions[record]
+            before = rows[index - 1] if index else None
+            prefix = before["viet"][-450:] if before and titles.get(before["id"]) == titles[record] else ""
+            marked = f"Phần trước: {prefix}\nBản ghi: "
+            yield RECORD_RETRIEVAL_INSTRUCTION, cue, anchor
+            yield MARKED_RECORD_RETRIEVAL_INSTRUCTION, cue, marked + anchor
+            yield MARKED_RECORD_RETRIEVAL_INSTRUCTION, cue, marked + "[đã ẩn]"
+            yield RECORD_FORM_INSTRUCTION, cue, anchor
+
+    if not prompts:
+        return
+    logits = iter(score_compatibility(examples(), checkpoint, 32))
+    support = {key: tuple(islice(logits, 4)) for key in prompts}
+    for row, choices, label, cue, selected, candidates in requests:
+        kind = requested_record_form(cue)
+        cue_key = normalized(cue)
+
+        def matches_form(record, description):
+            start, _ = spans[record]
+            anchor = records[record]
+            source = sources.get(record, sections[record])[0]
+            return matches_record_form(
+                kind, description, anchor["viet"], anchor.get("han") or "", source.kind,
+                layout.text[max(0, start - 180):start],
+            )
+
+        def has_form(record):
+            if matches_form(record, cue_key):
+                return True
+            if kind != "verse" or records[record].get("han") or not positions[record]:
+                return False
+            # A separate translation can occupy the same printed line as its verse.
+            before = rows[positions[record] - 1]["id"]
+            if before not in spans or before not in sections:
+                return False
+            start, _ = spans[record]
+            earlier, end = spans[before]
+            return end + 1 == start and layout.line_at(earlier) == layout.line_at(start) and matches_form(before, "")
+
+        def gain(record):
+            return section_record_gain(
+                support[cue, selected], support[cue, record], preceding=spans[record][1] + 1 == spans[selected][0],
+            )
+
+        revised = selected
+        if kind and has_form(selected):
+            continue
+        if kind:
+            matching = [record for record in candidates if has_form(record)]
+            revised = max(matching, key=lambda record: lexical[cue][positions[record]], default=selected)
+        if revised == selected:
+            best = max(candidates, key=gain)
+            if gain(best) > 0:
+                revised = best
+        if revised != selected:
+            linked = [{**choice, "record": revised} if choice["label"] == label else choice for choice in choices]
+            save_layout_revision(row, previous, method, choices, linked, graph, labels, records, locators, sections)
 
 
 def score_layout_prediction(result, row, path, sources):
@@ -1851,9 +1952,13 @@ def run(args):
         evaluate_adjacent_records(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
         evaluate_explicit_roles(traces, rows, sources, graph, labels, records, locators, args.checkpoint, layout, positions)
     if use_layout:
-        evaluate_section_containment(
+        section_graph = evaluate_section_containment(
             traces, rows, records, sources, layout.section_sources, cue_scores, args.checkpoint if args.llm else None,
         )
+        if args.llm:
+            evaluate_section_records(
+                traces, rows, records, sources, layout, positions, section_graph, cue_scores, args.checkpoint,
+            )
 
     outcomes = {}
     for method in traces[0]["methods"]:

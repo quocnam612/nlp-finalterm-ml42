@@ -8,7 +8,8 @@ from long_thu_evidence import (
     detail_gain, detail_request,
     discourse_checks, discourse_gain,
     endpoint_clue, endpoint_gain, evidence_views, explicit_role_gain, explicit_role_request, fulfills_explicit_role,
-    has_requested_form, narrated_outcome, ordered_details, should_verify_role,
+    has_requested_form, matches_record_form, narrated_outcome, ordered_details, requested_record_form,
+    section_record_gain, should_verify_role,
     ordered_evidence_checks, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
     prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
@@ -38,6 +39,24 @@ def record(key, text, number, heading):
 
 
 class LayoutSourceTests(unittest.TestCase):
+    def test_section_record_requires_the_requested_direction_in_a_definition(self):
+        cue = "lời giải về loại quả báo ở đời sau do việc làm đời này"
+        form = requested_record_form(cue)
+        self.assertEqual(form, "definition")
+        self.assertTrue(matches_record_form(
+            form, cue, "+ Hai là quả báo đời nay gây nghiệp, đời sau phải chịu.", "", "layout_section", "",
+        ))
+        self.assertFalse(matches_record_form(
+            form, cue, "+ Một là quả báo đời trước gây nghiệp, đời nay phải chịu.", "", "layout_section", "",
+        ))
+
+    def test_section_record_uses_the_masked_score_to_localize_preceding_evidence(self):
+        current = (2.9, 5.6, 5.4, 3.3)
+        actual = (4.9, 3.8, -7.5, 4.8)
+        self.assertGreater(section_record_gain(current, actual, preceding=True), 0)
+        self.assertEqual(section_record_gain(current, actual, preceding=False), 0)
+        self.assertLess(section_record_gain((2.9, 5.6, 1.0, 3.3), actual, preceding=True), 0)
+
     def test_explicit_quantity_requires_a_record_that_supplies_it(self):
         cue = "vế nêu số người mà con thuyền có thể chở"
         kind, query, marker = detail_request(cue, "Bến này có một chiếc thuyền lớn,")

@@ -12,7 +12,7 @@ from long_thu_independent import write_predictions
 from long_thu_layout import LAYOUT_MODE
 from long_thu_sources import read_page_texts
 from long_thu_transfer import (
-    ATTRIBUTION_LOCK, BOOK, INTENT_GRAPH_METHOD, LAYOUT_EXPLICIT_ROLE_METHOD, LAYOUT_SECTION_METHOD,
+    ATTRIBUTION_LOCK, BOOK, INTENT_GRAPH_METHOD, LAYOUT_SECTION_METHOD, LAYOUT_SECTION_RECORD_METHOD,
     PDF, corpus_rows, load_reviewed,
     read_annotations, run, sha256, validate_test_lock,
 )
@@ -50,7 +50,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the locked Qwen checkpoint")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-hard-48-section-contained"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-hard-48-record-verified"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -66,7 +66,7 @@ def main():
     pages = validate_dataset(annotations, records, read_page_texts(args.page_text, PDF), args.pdf)
 
     metrics, rows = run(args)
-    method = LAYOUT_SECTION_METHOD
+    method = LAYOUT_SECTION_RECORD_METHOD
     for row in rows:
         row["id"] = row["id"].replace("long-thu-test-", "long-thu-hard-48-", 1)
         mark_distances(row)
@@ -82,7 +82,7 @@ def main():
     metrics.update(
         split="hard-48", frozen_pipeline_commit=PIPELINE_COMMIT, primary_method=method,
         attribution_manifest_sha256=sha256(ATTRIBUTION_LOCK),
-        baseline_method=LAYOUT_EXPLICIT_ROLE_METHOD, evidence_pages=pages,
+        baseline_method=LAYOUT_SECTION_METHOD, evidence_pages=pages,
         cited_works=len({item["work"] for item in annotations}),
         cohorts={
             "adjacent_pages": section_cohort([row for row in rows if row["page_distance"] == 1]),

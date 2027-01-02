@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from cv18_qa import normalized
-from long_thu_layout import TRANSLATION_LABELS
+from long_thu_layout import TRANSLATION_LABELS, VERSE_LEAD
 from long_thu_sources import paragraph_location
 
 
@@ -612,6 +612,92 @@ COMPLETE_DETAIL_INSTRUCTION = (
     "Look for the named comparison and both sides, or the claim and its qualification. "
     "An explanation on the same topic, a contrast, or a refutation is insufficient. Accept paraphrases in older Vietnamese."
 )
+
+RECORD_RETRIEVAL_INSTRUCTION = (
+    "Retrieve the single Vietnamese excerpt that states all the concrete details in the description. "
+    "A passage that just mentions the general topic or expresses only one of the details does not match. "
+    "Distinguish opposing or reversed statements. Accept archaic phrasing and Sino-Vietnamese terms."
+)
+MARKED_RECORD_RETRIEVAL_INSTRUCTION = (
+    "Does the marked excerpt itself contain the assertion, list, verse line, or signature described? "
+    "Use the earlier text only to resolve references and identify the kind of passage. "
+    "Credit the record only if the marked words convey the requested details."
+)
+RECORD_FORM_INSTRUCTION = (
+    "Đoạn được đánh dấu có trực tiếp chứa loại bằng chứng và chi tiết trong gợi ý không? "
+    "Phân biệt lời định nghĩa, câu kệ, lời so sánh, danh sách và dòng ký tên với đoạn kể liên quan. "
+    "Chấp nhận từ Hán Việt và cách nói cổ, chú ý cụm chỉ thời gian và phủ định."
+)
+
+SIGNATURE_CUE = re.compile(r"\b(?:tên|danh tính) (?:của )?người\b.*\b(?:ghi|chép|ký|viết)\b")
+SIGNATURE_END = re.compile(r"\b(?:kính|kỉnh|cẩn)(?: cẩn)? (?:ghi|ký|chép|viết|đề)(?: .{1,55})?$")
+VERSE_RECORD_CUE = re.compile(r"\b(?:vế|dòng|câu)(?: mở)? (?:lời |bài )?kệ\b")
+LIST_START_CUE = re.compile(r"\bliệt kê\b.*\b(?:mở đầu|phân loại|các loại|thứ nhất)\b")
+DEFINITION_CUE = re.compile(r"\b(?:giải(?: thích)?|định nghĩa) (?:về )?(?:loại|dạng|kiểu|hạng|bậc)\b")
+NUMBERED_ITEM = re.compile(r"(?:^|[:;,]|\s)\s*(?:\+\s*)?(?:\d+\s*[-.)]|(?:một|hai|ba|bốn|năm|sáu) là\b)", re.I)
+FORMAL_CONTRAST = re.compile(
+    r"\b(?:không những|chẳng những|không chỉ|chẳng phải chỉ)\b.{0,150}\bmà\b"
+    r"|\b(?:một là|một loại|một bên)\b.{0,150}\b(?:hai là|loại kia|bên kia)\b"
+)
+PRESENT_LIFE = r"(?:đời|kiếp) (?:này|nay|hiện tại)"
+LATER_LIFE = r"(?:đời|kiếp) (?:sau|kế tiếp|tới)"
+NEGATIVE_TERM = re.compile(r"\b(?:bất|không|chưa|chẳng|thiếu|chớ)\b")
+
+
+def requested_record_form(cue):
+    key = normalized(cue)
+    if SIGNATURE_CUE.search(key):
+        return "signature"
+    if VERSE_RECORD_CUE.search(key):
+        return "verse"
+    if LIST_START_CUE.search(key):
+        return "list"
+    if DEFINITION_CUE.search(key):
+        return "definition"
+    if re.match(r"^(?:lời|vế|câu|đoạn)(?: đáp)? phân biệt .+ với ", key):
+        return "contrast"
+    return None
+
+
+def matches_record_form(form, cue, text, han, source_kind, earlier):
+    """Check structure that must be present in the marked record itself."""
+    anchor = normalized(text)
+    if form == "signature":
+        if "quê quán" in cue and not re.search(r"\b(?:quê|quán|đất|người|ở)\b", anchor):
+            return False
+        return bool(SIGNATURE_END.search(anchor))
+    if form == "verse":
+        if NEGATIVE_TERM.search(cue) and not NEGATIVE_TERM.search(anchor):
+            return False
+        if source_kind in {"verse", "layout_verse"}:
+            return True
+        # Some couplets run across the page boundary or are printed inline.
+        return bool(
+            4 <= len(han.strip("。！？；、 ")) <= 8 and len(anchor.split()) <= 18
+            and VERSE_LEAD.search(earlier[-180:]) and not VERSE_LEAD.search(anchor)
+        )
+    if form == "list":
+        return len(NUMBERED_ITEM.findall(text)) >= 2
+    if form == "definition":
+        if not NUMBERED_ITEM.search(text):
+            return False
+        if re.search(PRESENT_LIFE, cue) and re.search(LATER_LIFE, cue):
+            return bool(re.search(rf"\b{PRESENT_LIFE}\b.{{0,90}}\b{LATER_LIFE}\b", anchor))
+        return True
+    return form == "contrast" and text.rstrip().endswith(SENTENCE_END) and bool(FORMAL_CONTRAST.search(anchor))
+
+
+def section_record_gain(current, alternative, *, preceding):
+    """Require an unsupported endpoint or evidence that leaked from the previous record."""
+    direct, context, masked, form = alternative
+    old_direct, old_context, old_masked, old_form = current
+    if old_direct < 1.5 and old_context < 0:
+        return min(direct - 2, direct - old_direct - 1.5, context - old_context,
+                   context - masked - 0.75, form + 0.5)
+    if preceding:
+        return min(old_direct - 1.5, old_masked - old_context + 0.75, direct - old_direct - 1.5,
+                   form - old_form - 1, context - 2, context - masked - 2)
+    return 0
 
 
 def preceding_in_paragraph(layout, start):
