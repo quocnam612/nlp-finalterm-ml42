@@ -15,7 +15,7 @@ from cv18_experiment import graph_choice, prediction, qwen_choices, work_attribu
 from cv18_qa import normalized
 from cv18_shortcuts import corpus_rows, lexical_choice, lexical_similarities
 from long_thu_evidence import (
-    CLAUSE_INSTRUCTION, DETAIL_FORMS, adjacent_gain, adjacent_prompts, adjacent_request,
+    CLAUSE_INSTRUCTION, COMPLETE_DETAIL_INSTRUCTION, DETAIL_FORMS, adjacent_gain, adjacent_prompts, adjacent_request,
     anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
     detail_gain, detail_prompts, detail_request, discourse_checks, discourse_gain,
     endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, explicit_role_gain, explicit_role_prompts,
@@ -52,6 +52,8 @@ LAYOUT_ENDPOINT_METHOD = "joint_context_qwen_layout_endpoint_verified"
 LAYOUT_DETAIL_METHOD = "joint_context_qwen_layout_detail_verified"
 LAYOUT_ADJACENT_METHOD = "joint_context_qwen_layout_adjacent_verified"
 LAYOUT_EXPLICIT_ROLE_METHOD = "joint_context_qwen_layout_explicit_role_verified"
+LAYOUT_SECTION_METHOD = "joint_context_qwen_layout_section_verified"
+INTENT_GRAPH_METHOD = "intent_graph_linked"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
     "The passage may use older spellings, classical Buddhist terms, or Sino-Vietnamese equivalents of modern words."
@@ -253,6 +255,30 @@ def build_graph(rows, extractor, reviewed_pages=None):
             graph[head, relation].add(tail)
             locators[head, relation, tail] = evidence
     return graph, labels, locators, attributions
+
+
+def build_source_graph(rows, sources):
+    graph, labels, locators, titles = build_graph(
+        rows, lambda row: sources[row["id"]][0].work if row["id"] in sources else None,
+        {record: page for record, (_, page) in sources.items()},
+    )
+    for record, (citation, _) in sources.items():
+        work = f"work:{citation.work}"
+        for edge in ((record, "attributes_to_work", work), (work, "quoted_in_passage", record)):
+            evidence = locators[edge][0]
+            evidence["printed_citation"] = citation.marker
+            if citation.kind != "quote":
+                evidence["citation_kind"] = citation.kind
+            if citation.antecedent:
+                evidence["antecedent_record"] = citation.antecedent
+            if citation.antecedent_page is not None:
+                evidence["antecedent_pdf_pages"] = [citation.antecedent_page]
+            if citation.credit_record:
+                evidence["credit_record"] = citation.credit_record
+                evidence["credit_pdf_pages"] = [citation.credit_page]
+            if citation.heading_page is not None:
+                evidence["heading_pdf_page"] = citation.heading_page
+    return graph, labels, locators, titles
 
 
 def passage_windows(rows, titles, sources=None):
@@ -853,11 +879,13 @@ def evaluate_propositions(traces, rows, sources, views, lexical, graph, labels, 
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
-def save_layout_revision(row, previous_method, method, choices, revised, graph, labels, records, locators, sources):
+def save_layout_revision(
+    row, previous_method, method, choices, revised, graph, labels, records, locators, sources, *, recompute_path=False,
+):
     row["linked_records"][method] = {choice["label"]: choice["record"] for choice in revised}
     row["methods"][method] = row["methods"][previous_method]
     row["retrieved"][method] = row["retrieved"][previous_method]
-    if revised == choices:
+    if revised == choices and not recompute_path:
         return
     linked = {**row, "choices": revised}
     choice, path = graph_choice(linked, row["topic"], graph)
@@ -1318,6 +1346,128 @@ def evaluate_explicit_roles(traces, rows, sources, graph, labels, records, locat
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
+SECTION_QUESTION = re.compile(r"\bcùng (?:tiểu |đề )?mục\b(?! đích)")
+SECTION_PASSAGE_INSTRUCTION = (
+    "Does the marked Vietnamese record directly express the specific action or observation in the clue? "
+    "Use the preceding words only to identify the person or object. "
+    "Accept older Vietnamese. Shared topic, an introductory line or later commentary is insufficient."
+)
+
+
+def section_question(row):
+    return bool(SECTION_QUESTION.search(normalized(row.get("question_stem", row["question"]))))
+
+
+def evaluate_section_containment(traces, rows, records, sources, sections, lexical, checkpoint):
+    """Resolve printed section questions through containment while keeping quotation attribution."""
+    graph, labels, locators, titles = build_source_graph(rows, sections)
+    members = defaultdict(list)
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    for record, title in titles.items():
+        members[title].append(record)
+    previous, method = LAYOUT_EXPLICIT_ROLE_METHOD, LAYOUT_SECTION_METHOD
+    nested = {record for record, section in sections.items() if section != sources.get(record)}
+    pools, prompts = {}, {}
+    for row in traces:
+        topic = row["topic"]
+        row["methods"][INTENT_GRAPH_METHOD] = row["methods"]["adapted_graph_linked"]
+        if not section_question(row) or topic not in titles:
+            continue
+        choice, path = graph_choice(row, topic, graph)
+        result = prediction(row, choice, path, graph, labels, records, locators)
+        score_layout_prediction(result, row, path, sections)
+        row["methods"][INTENT_GRAPH_METHOD] = result
+        current = row["methods"].get(previous, {})
+        selected = current.get("record")
+        if not checkpoint or previous not in row["linked_records"]:
+            continue
+        title = titles[topic]
+        endpoint = row["linked_records"].get(LAYOUT_ENDPOINT_METHOD, {}).get(current["choice"])
+        # A more specific evidence check has already revised a record in the requested section.
+        if topic not in nested and titles.get(selected) == title and endpoint and endpoint != selected:
+            continue
+        pool = members[title] if topic in nested else [record for record in members[title] if record in nested]
+        for choice in row["choices"]:
+            label, cue = choice["label"], choice["text"]
+            ranked = sorted(pool, key=lambda record: -lexical[cue][positions[record]])[:10]
+            candidates = [record for record in ranked if record not in (topic, selected)]
+            if not candidates:
+                continue
+            pools[row["id"], label] = candidates
+            for record in candidates:
+                prompts.setdefault((cue, record), None)
+        if selected and any((row["id"], choice["label"]) in pools for choice in row["choices"]):
+            cue = next(choice["text"] for choice in row["choices"] if choice["label"] == current["choice"])
+            prompts.setdefault((cue, selected), None)
+
+    def examples():
+        for cue, record in prompts:
+            text = records[record]["viet"]
+            index = positions[record]
+            prefix = ""
+            if index and record in sections:
+                before = rows[index - 1]
+                if sections.get(before["id"]) == sections[record]:
+                    prefix = before["viet"][-350:]
+            yield COMPLETE_DETAIL_INSTRUCTION, cue, text
+            yield SECTION_PASSAGE_INSTRUCTION, cue, f"Phần trước: {prefix}\nBản ghi: {text}"
+
+    scores = {}
+    if prompts:
+        logits = iter(score_compatibility(examples(), checkpoint, 32))
+        scores = {key: min(islice(logits, 2)) for key in prompts}
+    for row in traces:
+        if previous not in row["methods"]:
+            continue
+        current = row["methods"][previous]
+        row["methods"][method] = current
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        linked = row["linked_records"][previous]
+        row["linked_records"][method] = linked
+        topic = row["topic"]
+        if not section_question(row) or topic not in titles:
+            continue
+        selected, label = current.get("record"), current["choice"]
+        prior_cue = next((choice["text"] for choice in row["choices"] if choice["label"] == label), "")
+        prior_score = scores.get((prior_cue, selected), 0)
+        ranked = [
+            (scores[choice["text"], record], choice["label"], record)
+            for choice in row["choices"] for record in pools.get((row["id"], choice["label"]), ())
+        ]
+        if ranked:
+            score, proposed_label, candidate = max(ranked, key=lambda item: item[0])
+            if score > max(0.5, prior_score + 1.5):
+                selected, label = candidate, proposed_label
+        if selected is None or titles.get(selected) != titles[topic]:
+            continue
+        choices, revised = [], []
+        for choice in row["choices"]:
+            current_record = linked[choice["label"]]
+            choices.append({**choice, "record": current_record})
+            if choice["label"] == label:
+                record = selected
+            elif titles.get(current_record) == titles[topic]:
+                candidates = row["retrieved"][previous][choice["label"]]
+                outside = (record for record in candidates if titles.get(record) != titles[topic])
+                record = next(outside, None)
+                if record is None:
+                    cue = choice["text"]
+                    record = max(
+                        (key for key, title in titles.items() if title != titles[topic]),
+                        key=lambda key: lexical[cue][positions[key]], default=current_record,
+                    )
+            else:
+                record = current_record
+            revised.append({**choice, "record": record})
+        if all(titles.get(item["record"]) == titles[topic] for item in revised):
+            continue
+        save_layout_revision(
+            row, previous, method, choices, revised, graph, labels, records, locators, sections, recompute_path=True,
+        )
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1515,27 +1665,7 @@ def run(args):
         sources = extract_sources(rows, ALIASES, page_texts, mode=source_mode)
         if use_layout:
             sources, layout, positions, verses = index_layout_sources(rows, page_texts, sources)
-        graph, labels, locators, titles = build_graph(
-            rows,
-            lambda row: sources[row["id"]][0].work if row["id"] in sources else None,
-            {record: page for record, (_, page) in sources.items()},
-        )
-        for record, (citation, _) in sources.items():
-            work = f"work:{citation.work}"
-            for edge in ((record, "attributes_to_work", work), (work, "quoted_in_passage", record)):
-                evidence = locators[edge][0]
-                evidence["printed_citation"] = citation.marker
-                if citation.kind != "quote":
-                    evidence["citation_kind"] = citation.kind
-                if citation.antecedent:
-                    evidence["antecedent_record"] = citation.antecedent
-                if citation.antecedent_page is not None:
-                    evidence["antecedent_pdf_pages"] = [citation.antecedent_page]
-                if citation.credit_record:
-                    evidence["credit_record"] = citation.credit_record
-                    evidence["credit_pdf_pages"] = [citation.credit_page]
-                if citation.heading_page is not None:
-                    evidence["heading_pdf_page"] = citation.heading_page
+        graph, labels, locators, titles = build_source_graph(rows, sources)
     else:
         graph, labels, locators, titles = build_graph(rows, adapted_attribution)
     if args.llm and args.attribution in SCOPED_MODES:
@@ -1720,6 +1850,10 @@ def run(args):
                                    layout, positions)
         evaluate_adjacent_records(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
         evaluate_explicit_roles(traces, rows, sources, graph, labels, records, locators, args.checkpoint, layout, positions)
+    if use_layout:
+        evaluate_section_containment(
+            traces, rows, records, sources, layout.section_sources, cue_scores, args.checkpoint if args.llm else None,
+        )
 
     outcomes = {}
     for method in traces[0]["methods"]:

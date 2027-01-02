@@ -48,6 +48,7 @@ class Scope:
 class DocumentLayout:
     def __init__(self, pages):
         self.lines, self.starts, self.page_ranges, self.margins = [], [], {}, {}
+        self.section_sources = {}
         parts = []
         offset = 1
         for page, contents in sorted(pages.items()):
@@ -266,6 +267,10 @@ def index_layout_sources(rows, pages, inherited):
             continue
         index = bisect_right(starts, start) - 1
         section = sections[index] if index >= 0 and end <= sections[index].end else None
+        if section:
+            heading = normalized(SECTION_NUMBER.sub("", section.source.marker))
+            if section.printed_only or heading == normalized(row["extra"].get("section_viet") or ""):
+                layout.section_sources[record] = section.source, pages[0]
         if record in sources and not (
             section and section.printed_only and sources[record][0].kind == "self_reference"
         ):
@@ -273,11 +278,8 @@ def index_layout_sources(rows, pages, inherited):
         candidates = [scope for scope in nested if scope.start <= start and end <= scope.end]
         if candidates:
             scope = min(candidates, key=lambda item: item.end - item.start)
-        elif section:
+        elif record in layout.section_sources:
             scope = section
-            heading = normalized(SECTION_NUMBER.sub("", scope.source.marker))
-            if not scope.printed_only and heading != normalized(row["extra"].get("section_viet") or ""):
-                continue
         else:
             continue
         sources[record] = scope.source, pages[0]

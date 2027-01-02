@@ -17,7 +17,8 @@ from long_thu_evidence import (
 from long_thu_layout import DocumentLayout, index_layout_sources, matches_annotated_source
 from long_thu_sources import Citation, PageText
 from long_thu_transfer import (
-    LAYOUT_PROPOSITION_METHOD, ground_layout_evidence, localize_layout_evidence, recover_section_candidates,
+    INTENT_GRAPH_METHOD, LAYOUT_PROPOSITION_METHOD, PDF, evaluate_section_containment,
+    ground_layout_evidence, localize_layout_evidence, recover_section_candidates,
 )
 
 
@@ -398,6 +399,8 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertEqual(sources["verse"][0], sources["translation"][0])
         self.assertEqual(sources["verse"][0].antecedent, "intro")
         self.assertEqual(sources["prose"], (explicit, 2))
+        self.assertEqual(layout.section_sources["translation"], layout.section_sources["prose"])
+        self.assertEqual(layout.section_sources["translation"][0].kind, "layout_section")
         self.assertEqual(index_layout_sources(rows, pages, {})[0]["prose"][0].kind, "layout_section")
         views = evidence_views(rows, layout, positions, scopes, pages, sources)
         self.assertEqual(views["verse"].gloss, ("Bóng cây rất rộng.",))
@@ -411,6 +414,31 @@ class LayoutSourceTests(unittest.TestCase):
             prefer_aligned_verse("bản dịch câu kệ tả bóng cây", "translation", candidates, views, sources),
             "translation",
         )
+
+    def test_section_question_can_follow_the_parent_of_an_embedded_quote(self):
+        section = Citation("Mục truyện", "MỤC TRUYỆN", 0, 0, False, kind="layout_section", heading_page=1)
+        other = Citation("Mục khác", "MỤC KHÁC", 0, 0, False, kind="layout_section", heading_page=3)
+        quote = Citation("Bài kệ", "bài kệ rằng", 0, 0, False, kind="verse")
+        sources = {"topic": (section, 1), "target": (quote, 2), "foil": (other, 3)}
+        sections = {**sources, "target": (section, 2)}
+        rows = [record(key, key, p, citation.work) for key, (citation, p) in sections.items()]
+        for row in rows:
+            row["extra"]["viet_file"] = PDF
+        stem = "Đoạn nào nằm trong cùng mục? Cho biết số trang PDF của đoạn đó."
+        citation = f"work:{section.work}"
+        question = {
+            "id": "section", "question": stem, "question_stem": stem, "topic": "topic",
+            "choices": [{"label": "A", "record": "target"}, {"label": "B", "record": "foil"}],
+            "answer": 2, "correct_choice": "A", "methods": {"adapted_graph_linked": {"choice": None}},
+            "path": (("topic", "attributes_to_work", citation), (citation, "quoted_in_passage", "target"),
+                     ("target", "on_pdf_page", f"{PDF}#page=2")),
+        }
+        quotation_question = {**question, "question_stem": "Đoạn nào có cùng nguồn? Cho biết số trang PDF.",
+                              "methods": {"adapted_graph_linked": {"choice": None}}}
+        records = {row["id"]: row for row in rows}
+        evaluate_section_containment([question, quotation_question], rows, records, sources, sections, {}, None)
+        self.assertTrue(question["methods"][INTENT_GRAPH_METHOD]["path_exact"])
+        self.assertIsNone(quotation_question["methods"][INTENT_GRAPH_METHOD]["choice"])
 
     def test_story_credit_does_not_attach_to_neighboring_text(self):
         heading = "CHUYỆN NGƯỜI ĐÁNH CÁ"
