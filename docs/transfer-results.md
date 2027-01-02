@@ -875,6 +875,33 @@ Lượt chạy đầu cuối ở `5d9e17e` dùng bộ 48 câu và checkpoint Qwe
 
 Áp dụng riêng bước xác minh mới trên đầu ra đã lưu của các bộ 72 và 96 câu cho kết quả 72/72 và 96/96 đường dẫn. Điểm 48/48 đến từ lượt chấm lại trên chính bộ đã dùng để phân tích lỗi.
 
+### Bộ độc lập 48 câu có bản ghi nhiễu sát đáp án
+
+Mã suy luận khóa ở `b305b37` trước khi chọn bằng chứng. Chú giải, bộ chấm và manifest khóa ở `4f0dd4e` trước lần chấm đầu. Phép thử dùng cùng ấn bản PDF, corpus và checkpoint Qwen3-Reranker-0.6B với các lượt trước. [Tập câu hỏi](../data/long-thu-near-match-48.tsv) · [Manifest](../data/long-thu-near-match-48-lock.json)
+
+Bộ có 24 cặp A/B ở 24 mục in, gồm tám nhãn mục chưa từng được chú giải. Đổi bản ghi chủ đề trong mỗi cặp làm đổi đáp án đúng. Đã đối chiếu tiêu đề, đáp án và các đoạn nhiễu trên PDF. 48 bản ghi chuẩn nằm trong 43 đoạn in trên 29 trang. Phép kiểm tra tách bản ghi và đoạn in khỏi các chú giải trước, gồm cả các đoạn nhiễu đã đánh dấu. Có 45 đáp án kèm một bản ghi gần nghĩa cùng mục và cùng trang, trong đó 36 bản ghi nhiễu nằm ngay trong đoạn in của đáp án. Ví dụ, hai gợi ý cùng tả việc khỏi bệnh sau khi niệm Phật, một gợi ý hỏi người bệnh giảm dần qua các ngày và gợi ý kia hỏi cơn run tay dứt để có thể chép hết quyển kinh.
+
+Bộ này tăng độ khó ở việc chọn đúng bản ghi. Pipeline nhận đoạn chủ đề và hai gợi ý để truy hồi trong corpus. Mã bản ghi nhiễu được dùng ở bước chấm. Có 38 câu mà bản ghi chủ đề nằm cùng trang với đáp án và 10 câu qua trang liền kề. Đối chứng chọn trang gần hơn, khi được cấp trang thật của hai phương án, đo mức độ có thể đoán trang từ độ gần. Điểm khớp đường dẫn yêu cầu nối đúng bản ghi chủ đề, mục in, bản ghi đích và trang PDF.
+
+| Cấu hình | Đúng phương án | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: | ---: |
+| TF–IDF và đồ thị | 46/48 | 44/48 | 38/48 |
+| Qwen và đồ thị trước các bước xác minh | 47/48 | 44/48 | 23/48 |
+| Pipeline đã khóa | **47/48** | **44/48** | **43/48 (89,6%)** |
+| Đồ thị tự trích, cấp sẵn mã hai ứng viên | 46/48 | 46/48 | 46/48 |
+
+Pipeline khớp cả hai đường dẫn ở 20/24 cặp, 36/38 câu cùng trang và 7/10 câu qua trang liền kề. Nhóm bản ghi nhiễu nằm cùng đoạn in đạt 32/36. Cả 16 câu thuộc những mục chưa có nhãn trước đó đều khớp. Bước xác minh bản ghi cuối cho cùng 48 dự đoán với cấu hình ngay trước đó. Khi ẩn đoạn chủ đề, Qwen chọn đúng 24/48 phương án. Đối chứng chọn trang gần hơn được cấp hai trang đúng đạt 44/48 và từ chối bốn câu bằng khoảng cách. Điểm 44/48 của pipeline đo đồng thời phương án và trang, còn điểm khớp đường dẫn kiểm tra thêm bản ghi đích. Pipeline chọn 0/45 bản ghi nhiễu đã đánh dấu.
+
+| Câu | Kết quả lượt đầu | Quan sát đối chiếu PDF |
+| --- | --- | --- |
+| 02-A | Trang 29 thay cho 28 | Cả hai đoạn nói về giáo pháp thế gian. Chú giải yêu cầu vế nêu sửa tâm và sửa mình ở trang 28. |
+| 02-B | Trang 17 thay cho 18 | Hai trang lặp gần như cùng câu hỏi tu Tịnh độ có ích trong đời này hay không. Điểm khớp chính xác dùng vị trí chú giải ở trang 18. |
+| 03-B | Từ chối | Đoạn chủ đề ở trang 39 thiếu nhãn mục trong corpus, khiến đồ thị mất cạnh về mục *Tịnh độ khởi lòng tin thứ chín*. |
+| 04-A | Trang 38 thay cho 39 | Bản ghi thiếu nhãn mục của 03-B là bản ghi đích của câu này. Đồ thị cũng thiếu đường dẫn dù đã biết mã hai ứng viên. |
+| 08-A | Đúng trang 54, lệch bản ghi | Đoạn được chọn nói tự niệm mười câu khi còn sống. Bản ghi chuẩn thêm chi tiết *mỗi ngày*. |
+
+Điểm 43/48 đo khả năng tổng quát sang các đoạn mới trong cùng ấn bản. Lượt 48/48 trước đó đo chấm lại sau phân tích lỗi, trên bộ có nhiều cặp cách hai hoặc ba trang. Nhóm qua trang của bộ mới chỉ có mười câu liền kề, nên phép thử này chủ yếu đánh giá độ chính xác ở cấp bản ghi.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -997,6 +1024,13 @@ Lượt đầu trên bộ 48 câu dùng mã ở `c8799f3` và lưu đầu ra ở
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_hard_48.py ../group1/out/corpus.jsonl \
+  --checkpoint "$ml42_checkpoint"
+```
+
+Bộ độc lập có bản ghi nhiễu sát đáp án dùng mã suy luận ở `b305b37`. Lệnh lưu lượt chấm đầu tại `runs/long-thu-near-match-48-frozen/`.
+
+```sh
+uv run --locked --extra models python scripts/long_thu_near_match.py ../group1/out/corpus.jsonl \
   --checkpoint "$ml42_checkpoint"
 ```
 

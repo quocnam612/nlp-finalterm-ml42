@@ -168,17 +168,17 @@ trên bộ 72. Các lượt chấm lại sau phân tích lỗi đều khớp to�
 đường dẫn trên chính những bộ này.
 
 Bộ 96 câu đạt 77/96 đường dẫn ở lượt đầu và 96/96 sau sửa lỗi.
-Trên bộ 48 câu, pipeline đã khóa khớp 37/48 đường dẫn ở lượt đầu.
-Lượt nối qua mục in đạt 41/48 đường dẫn và 46/48 phương án kèm trang.
-Xác minh dạng bằng chứng và nội dung của bản ghi trong mục giúp
-lượt chấm lại khớp 48/48 đường dẫn, gồm 16/16 câu cách ít nhất hai trang.
+Bộ 48 câu qua trang đạt 37/48 đường dẫn ở lượt đầu, 41/48 sau nối
+qua mục in và 48/48 sau xác minh bản ghi. Trên bộ độc lập 48 câu
+có 45 bản ghi nhiễu cùng trang, bản đã khóa khớp 43/48 đường dẫn
+và đúng 44/48 phương án kèm trang. Nhóm qua trang khớp 7/10.
 
 \section{Kết luận và hướng phát triển}
 
 Lookahead có lợi trên MetaQA khi beam hẹp. PathQuestion test phù
-hợp với xếp hạng từ vựng nhẹ hơn. Khi cấp sẵn ứng viên, đồ thị dùng
-mục in đạt 48/48 đường dẫn trên bộ 48 câu. Kết quả đầu cuối 48/48
-đến từ lượt chấm lại sau phân tích lỗi trên chính bộ này.
+hợp với xếp hạng từ vựng nhẹ hơn. Trên bộ Long Thư độc lập, đồ thị
+khớp 46/48 đường dẫn khi cấp sẵn mã ứng viên. Hai đường dẫn thiếu
+cùng đi qua một bản ghi ở trang 39 bị khuyết nhãn mục trong corpus.
 
 \textbf{Nguồn thực nghiệm.}
 \href{https://aclanthology.org/2026.findings-acl.1147/}{PPRR},
