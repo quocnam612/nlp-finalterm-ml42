@@ -877,7 +877,7 @@ Lượt chạy đầu cuối ở `5d9e17e` dùng bộ 48 câu và checkpoint Qwe
 
 ### Bộ độc lập 48 câu có bản ghi nhiễu sát đáp án
 
-Mã suy luận khóa ở `b305b37` trước khi chọn bằng chứng. Chú giải, bộ chấm và manifest khóa ở `4f0dd4e` trước lần chấm đầu. Phép thử dùng cùng ấn bản PDF, corpus và checkpoint Qwen3-Reranker-0.6B với các lượt trước. [Tập câu hỏi](../data/long-thu-near-match-48.tsv) · [Manifest](../data/long-thu-near-match-48-lock.json)
+Mã suy luận khóa ở `b305b37` trước khi chọn bằng chứng. Chú giải ban đầu, bộ chấm và manifest khóa ở `4f0dd4e` trước lần chấm đầu. Phép thử dùng cùng ấn bản PDF, corpus và checkpoint Qwen3-Reranker-0.6B với các lượt trước. [Tập câu hỏi đã hiệu chỉnh theo bản in](../data/long-thu-near-match-48.tsv) · [Manifest hiện tại](../data/long-thu-near-match-48-lock.json)
 
 Bộ có 24 cặp A/B ở 24 mục in, gồm tám nhãn mục chưa từng được chú giải. Đổi bản ghi chủ đề trong mỗi cặp làm đổi đáp án đúng. Đã đối chiếu tiêu đề, đáp án và các đoạn nhiễu trên PDF. 48 bản ghi chuẩn nằm trong 43 đoạn in trên 29 trang. Phép kiểm tra tách bản ghi và đoạn in khỏi các chú giải trước, gồm cả các đoạn nhiễu đã đánh dấu. Có 45 đáp án kèm một bản ghi gần nghĩa cùng mục và cùng trang, trong đó 36 bản ghi nhiễu nằm ngay trong đoạn in của đáp án. Ví dụ, hai gợi ý cùng tả việc khỏi bệnh sau khi niệm Phật, một gợi ý hỏi người bệnh giảm dần qua các ngày và gợi ý kia hỏi cơn run tay dứt để có thể chép hết quyển kinh.
 
@@ -896,11 +896,27 @@ Pipeline khớp cả hai đường dẫn ở 20/24 cặp, 36/38 câu cùng trang
 | --- | --- | --- |
 | 02-A | Trang 29 thay cho 28 | Cả hai đoạn nói về giáo pháp thế gian. Chú giải yêu cầu vế nêu sửa tâm và sửa mình ở trang 28. |
 | 02-B | Trang 17 thay cho 18 | Hai trang lặp gần như cùng câu hỏi tu Tịnh độ có ích trong đời này hay không. Điểm khớp chính xác dùng vị trí chú giải ở trang 18. |
-| 03-B | Từ chối | Đoạn chủ đề ở trang 39 thiếu nhãn mục trong corpus, khiến đồ thị mất cạnh về mục *Tịnh độ khởi lòng tin thứ chín*. |
-| 04-A | Trang 38 thay cho 39 | Bản ghi thiếu nhãn mục của 03-B là bản ghi đích của câu này. Đồ thị cũng thiếu đường dẫn dù đã biết mã hai ứng viên. |
+| 03-B | Từ chối | Đoạn chủ đề thuộc phần mở đầu Quyển 2, còn đoạn đích của chú giải ban đầu thuộc Quyển 1. |
+| 04-A | Trang 38 thay cho 39 | Hai đoạn ở hai quyển cũng xuất hiện theo chiều ngược lại. Đồ thị thiếu đường dẫn theo nhãn ban đầu dù đã biết mã hai ứng viên. |
 | 08-A | Đúng trang 54, lệch bản ghi | Đoạn được chọn nói tự niệm mười câu khi còn sống. Bản ghi chuẩn thêm chi tiết *mỗi ngày*. |
 
-Điểm 43/48 đo khả năng tổng quát sang các đoạn mới trong cùng ấn bản. Lượt 48/48 trước đó đo chấm lại sau phân tích lỗi, trên bộ có nhiều cặp cách hai hoặc ba trang. Nhóm qua trang của bộ mới chỉ có mười câu liền kề, nên phép thử này chủ yếu đánh giá độ chính xác ở cấp bản ghi.
+Điểm 43/48 dùng chú giải ban đầu trên các đoạn mới trong cùng ấn bản. Lượt 48/48 trước đó là lượt chấm lại sau phân tích lỗi, trên bộ có nhiều cặp cách hai hoặc ba trang. Nhóm qua trang của bộ mới chỉ có mười câu liền kề, nên phép thử này chủ yếu đánh giá độ chính xác ở cấp bản ghi.
+
+#### Chấm lại sau khi nhận diện phần mở đầu Quyển 2
+
+Trên trang 39, dòng kết Quyển 1 nằm trước tiêu đề Quyển 2. Đoạn giải thích bốn bản dịch nằm giữa tiêu đề Quyển 2 và mục *Tịnh độ tổng yếu thứ nhất*. Bộ tách phạm vi nay dùng dòng kết quyển để chặn mục trước và dùng tiêu đề quyển mới để gán phần mở đầu. Nó nhận cả tiêu đề có dòng tên tác giả nối tiếp. Đối chiếu chỉ mục trước và sau bản sửa cho thấy 58 bản ghi được bổ sung phạm vi mục tại chín trang mở quyển. Kiểm tra đồ thị khi cấp sẵn các bản ghi ứng viên cho kết quả 48/48, 72/72 và 96/96 trên ba bộ cũ.
+
+Trong chú giải hiệu chỉnh, bản ghi giải thích bốn bản dịch được ghép với lời tác giả nêu cách soạn phần tổng yếu, cả hai ở trang 39 trong phần mở đầu Quyển 2. Việc ghép lại điều chỉnh hai đầu bằng chứng của cặp câu 03-B và 04-A. Gợi ý nhiễu ở 03-A và chú giải của gợi ý nhiễu ở 04-B cũng được cập nhật. Hai lượt chạy có 44 câu cùng đầu vào và chú giải để đối chiếu trực tiếp.
+
+| Độ đo | Lượt đầu, chú giải gốc | Chấm lại, chú giải hiệu chỉnh |
+| --- | ---: | ---: |
+| Đúng phương án | 47/48 | **48/48** |
+| Đúng phương án và trang | 44/48 | **46/48** |
+| Khớp đường dẫn | 43/48 | **45/48** |
+| Khớp đường dẫn khi cấp sẵn mã hai ứng viên | 46/48 | **48/48** |
+| Khớp đường dẫn trên 44 câu cùng đầu vào và chú giải | 41/44 | **41/44** |
+
+Lượt đầu cuối ở `b2fb3fc` trả đúng cả hai bản ghi đích ở trang 39 và dẫn qua phần mở đầu Quyển 2. Cả bốn câu thuộc hai cặp đã hiệu chỉnh đều khớp. Bộ mới có 40 câu cùng trang chủ đề và 8 câu qua trang liền kề, trong đó 7/8 đường dẫn qua trang khớp. Ba lỗi còn lại thuộc 02-A, 02-B và 08-A như lượt đầu.
 
 ### Đối chiếu yêu cầu cuối kỳ
 
@@ -1027,7 +1043,7 @@ uv run --locked --extra models python scripts/long_thu_hard_48.py ../group1/out/
   --checkpoint "$ml42_checkpoint"
 ```
 
-Bộ độc lập có bản ghi nhiễu sát đáp án dùng mã suy luận ở `b305b37`. Lệnh lưu lượt chấm đầu tại `runs/long-thu-near-match-48-frozen/`.
+Lượt đầu của bộ có bản ghi nhiễu sát đáp án dùng chú giải và lệnh ở `4f0dd4e`, với đầu ra trong `runs/long-thu-near-match-48-frozen/`. Lệnh hiện tại dùng chú giải đã hiệu chỉnh và lưu lượt chấm lại tại `runs/long-thu-near-match-48-volume-boundaries/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_near_match.py ../group1/out/corpus.jsonl \
