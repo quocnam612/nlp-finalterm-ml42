@@ -796,6 +796,40 @@ Chạy lại các bước xác minh trên đầu ra đã lưu của hai bộ đ�
 
 Lượt chạy toàn bộ ở `e42a4c3` sửa cả ba câu 28-B, 42-B và 44-A. Dự đoán của 93 câu còn lại giống lượt trước. Lượt đầu trên tập 96 câu đạt 77/96 đường dẫn. Mốc 96/96 đo lượt chấm lại trên chính tập đó sau khi phân tích và sửa lỗi.
 
+### Bộ 48 câu mới với đường dẫn qua trang dài hơn
+
+Bộ gồm 24 cặp A/B tại 20 mục. Hai phương án trong mỗi cặp thuộc hai mục in khác nhau, với cách mô tả giữ nguyên khi đổi đoạn chủ đề. Mỗi câu dùng hai đầu bằng chứng ở hai trang khác nhau. Có 32 câu cách một trang, 12 câu cách hai trang và 4 câu cách ba trang. Bộ trước có 62 câu nối qua trang và tất cả đều nằm ở hai trang liền kề.
+
+Đã đối chiếu 48 bản ghi và tiêu đề mục trên PDF. Bằng chứng trải trên 39 trang và 47 đoạn in, độc lập với đoạn bằng chứng của các bộ trước và tách khỏi các trang phát triển. Hai bản ghi ở trang 29 nằm trong cùng một đoạn in của bộ mới. Các trang PDF có thể xuất hiện lại vì cả hai phép thử dùng cùng ấn bản. Cả tập gồm 28 câu nghị luận, 6 câu thực hành, 6 câu truyện, 6 câu phần cuối sách và 2 câu về lời khuyên.
+
+Có 9 câu mà trang phương án nhiễu gần đoạn chủ đề hơn trang đáp án và 5 câu bằng khoảng cách. Khi cấp sẵn trang của hai phương án, đối chứng chọn trang gần nhất đúng 34/48, sai 9/48 và từ chối 5/48. Đối chứng chỉ chọn phương án cùng trang chủ đề sai 3 câu và từ chối 45 câu. Mã suy luận khóa ở `dfa6833`. Tập câu hỏi cùng mã chấm khóa ở `c8799f3` trước lượt chạy Qwen. [Tập 48 câu](../data/long-thu-hard-48.tsv) · [Manifest](../data/long-thu-hard-48-lock.json)
+
+| Cấu hình | Đúng phương án | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: | ---: |
+| TF–IDF và đồ thị | 42/48 | 40/48 | 31/48 |
+| Qwen xếp hạng theo ngữ cảnh và đồ thị | 44/48 | 42/48 | 17/48 |
+| Pipeline đã khóa | **45/48** | **42/48** | **37/48** |
+| Đồ thị tự trích, cấp sẵn mã ứng viên | 44/48 | 44/48 | 44/48 |
+| Đồ thị dùng nhãn đã kiểm chứng, cấp sẵn mã ứng viên | 48/48 | 48/48 | 48/48 |
+
+| Nhóm câu | Đúng phương án và trang | Khớp đường dẫn |
+| --- | ---: | ---: |
+| Hai trang liền kề | 28/32 | 24/32 |
+| Cách ít nhất hai trang | 14/16 | 13/16 |
+| Phương án nhiễu gần trang chủ đề hơn | 8/9 | 8/9 |
+| Hai phương án cách trang chủ đề bằng nhau | 4/5 | 3/5 |
+| Phần cuối sách | 6/6 | 5/6 |
+
+Lượt đầu khớp 37/48 đường dẫn (77,1%). Bước xác minh vai trò diễn ngôn giữ kết quả của bước liền trước trên bộ mới. Bản ghi đích xuất hiện trong top 5 ở 40/48 câu. Đồ thị tự trích còn thiếu đường dẫn ở bốn câu khi đã cấp đúng mã ứng viên. Ở 14-B và 15-B, bản ghi ở trang 80 có nguồn hẹp là bài kệ của Duy Ngạn, trong khi câu hỏi cần nối theo mục Duy Ngạn chứa bài kệ. Ở 16-B và 17-B, đoạn nói về rủi ro sinh nở ở trang 112 bị gán theo chú chân ngôn thay cho mục *Khuyến thất nữ*.
+
+| Dạng lỗi ở lượt đầu | Câu | Quan sát |
+| --- | --- | --- |
+| Sai phương án | 02-A, 14-B, 17-B | Một câu chọn nhầm gợi ý theo từ khóa niệm Phật. Hai câu gặp lỗi gán nguồn ở một đầu đường dẫn. |
+| Đúng phương án, sai trang | 04-B, 11-A, 15-B | Hai câu chọn câu bình luận cùng mục ở trang khác. Câu 15-B thiếu cạnh nối bản ghi đích từ mục in. |
+| Đúng trang, sai bản ghi | 05-B, 16-B, 18-A, 19-A, 23-A | Hệ thống nhầm vế nội dung với lời dẫn, lời nhắc chung hoặc đoạn cùng chủ đề. |
+
+Ở 03-B, đoạn chủ đề trang 20 nêu việc hiểu nhân quả để tránh điều dữ. Phương án nhiễu nằm ở trang 18. Pipeline nối qua mục *Tịnh độ khởi lòng tin thứ hai* tới đúng phép ví tội hoa héo rụng và phước quả thành tựu ở trang 23. Kết quả của nhóm cách ít nhất hai trang cho thấy pipeline nối được bằng chứng xa trong cùng mục in. Tỉ lệ khớp của nhóm này dựa trên 16 câu, với thành phần mục khác nhóm hai trang liền kề.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -911,6 +945,13 @@ Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại 
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
+  --checkpoint "$ml42_checkpoint"
+```
+
+Lệnh dưới đây chấm bộ 48 câu mới và lưu đầu ra ở `runs/long-thu-hard-48-frozen/`.
+
+```sh
+uv run --locked --extra models python scripts/long_thu_hard_48.py ../group1/out/corpus.jsonl \
   --checkpoint "$ml42_checkpoint"
 ```
 
