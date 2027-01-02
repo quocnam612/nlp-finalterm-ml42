@@ -350,6 +350,38 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertTrue(matches_annotated_source(sources["b"][0], evidence))
         self.assertFalse(matches_annotated_source(sources["b"][0], {**evidence, "source_heading_page": "2"}))
 
+    def test_volume_introduction_is_separate_from_the_previous_sections(self):
+        first, second = "VIỆC LÀM VƯỜN", "CÁCH GIEO HẠT"
+        title = "II - QUYỂN 2 - CHỨC QUỐC HỌC TẤN SĨ"
+        credit = "(Ông Vương Nhựt Hưu Soạn)"
+        closing = "HẾT QUYỂN MỘT"
+        pages = {
+            1: page(("1. " + first, 56, 1), ("Hãy giữ hạt giống.", 28, 2)),
+            2: page(
+                ("Mùa sau đem gieo.", 28, 1), (closing, 120, 2), (title, 56, 3), (credit, 56, 3),
+                ("Có nhiều bản dịch của cùng một sách.", 28, 4), ("Tôi đã đối chiếu các bản in.", 28, 4),
+                ("1. " + second, 56, 5), ("Hạt cần đất ẩm.", 28, 6),
+            ),
+        }
+        rows = [
+            record("body", "Hãy giữ hạt giống.", 1, first),
+            record("last", "Mùa sau đem gieo.", 2, first),
+            record("closing", closing, 2, first),
+            record("title", title + " " + credit, 2, ""),
+            record("opening", "Có nhiều bản dịch của cùng một sách.", 2, ""),
+            record("quotation", "Tôi đã đối chiếu các bản in.", 2, ""),
+            record("new", "Hạt cần đất ẩm.", 2, second),
+        ]
+        quote = Citation("Lời trích", "bản in", 0, 0, False)
+        sources, layout, _, _ = index_layout_sources(rows, pages, {"quotation": (quote, 2)})
+        self.assertEqual(sources["last"][0], sources["body"][0])
+        self.assertNotIn("closing", layout.section_sources)
+        self.assertNotIn("title", layout.section_sources)
+        self.assertEqual(sources["opening"][0].marker, title + " " + credit)
+        self.assertEqual(layout.section_sources["quotation"], sources["opening"])
+        self.assertEqual(sources["quotation"], (quote, 2))
+        self.assertEqual(sources["new"][0].marker, "1. " + second)
+
     def test_back_matter_uses_printed_sections_and_retains_explicit_quotations(self):
         volume, afterword = "VIỆC LÀM VƯỜN", "LỜI BẠT"
         story, closing = "CHUYỆN NGƯỜI TRỒNG CÂY (ở làng xưa)", "LỜI KẾT"

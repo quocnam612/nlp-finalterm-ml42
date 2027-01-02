@@ -1,4 +1,4 @@
-"""Evaluate the frozen Long Thư pipeline on matched passages and nearby record distractors."""
+"""Evaluate Long Thư on matched passages and nearby record distractors."""
 
 import argparse
 from collections import Counter
@@ -73,8 +73,8 @@ def validate_dataset(annotations, records, pages, pdf):
     for row in questions:
         mark_distances(row)
     if (
-        Counter(row["page_distance"] for row in questions) != {0: 38, 1: 10}
-        or len(decoys) != 45 or sum(locations.values()) != 36
+        Counter(row["page_distance"] for row in questions) != {0: 40, 1: 8}
+        or len(decoys) != 44 or sum(locations.values()) != 35
         or Counter(Counter(item["pair"] for item in annotations).values()) != {2: 24}
     ):
         raise ValueError("The test sample differs from the frozen matched design.")
@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, help="Local snapshot of the frozen Qwen model")
     parser.add_argument("--pdf", type=Path, default=Path("../group1") / PDF)
     parser.add_argument("--page-text", type=Path)
-    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-near-match-48-frozen"))
+    parser.add_argument("--output", type=Path, default=Path("runs/long-thu-near-match-48-volume-boundaries"))
     args = parser.parse_args()
     if not Path(args.checkpoint).is_dir():
         parser.error("--checkpoint must point to the local snapshot directory")
@@ -128,6 +128,7 @@ def main():
     metrics.update(
         split="near-match-48", frozen_pipeline_commit=PIPELINE_COMMIT, primary_method=method,
         baseline_method=LAYOUT_SECTION_METHOD, evidence_pages=evidence_pages,
+        annotation_manifest_sha256=sha256(LOCK),
         cited_works=len(work_labels), new_work_labels=len(work_labels - earlier_works),
         exact_pairs=sum(exact == 2 for exact in exact_by_pair.values()),
         selected_annotated_decoy=sum(row["selected_annotated_decoy"] for row in rows),

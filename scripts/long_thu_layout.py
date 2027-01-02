@@ -12,7 +12,10 @@ from long_thu_sources import Citation
 LAYOUT_MODE = "layout"
 LAYOUT_KINDS = {"layout_section", "layout_verse", "layout_story"}
 SECTION_NUMBER = re.compile(r"^\s*\d{1,2}\s*[.)]\s*")
-VOLUME_END = re.compile(r"\bhết quyển \d+$")
+VOLUME_NUMBER = r"(?:\d+|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười)"
+VOLUME_END = re.compile(rf"\bhết quyển {VOLUME_NUMBER}$")
+VOLUME_HEADING = re.compile(rf"^(?:[ivxlcdm]+ )?quyển {VOLUME_NUMBER} chức quốc học tấn sĩ\b")
+VOLUME_CREDIT = re.compile(r"^(?:(?:\w+ ){1,6})?soạn(?: lời)?$")
 HEADING_QUALIFIER = re.compile(r"\s+\([^()]+\)\s*$")
 PARAGRAPH_GAP = 28
 TRANSLATION_LABELS = {"nghĩa là", "dịch nghĩa", "dịch là"}
@@ -122,16 +125,14 @@ def printed_end_heading(layout, index):
 
 
 def section_scopes(layout, rows):
-    """Ground corpus headings and recover unlisted units in the printed back matter."""
+    """Ground printed sections, volume introductions, and back matter."""
     catalog = defaultdict(set)
     for row in rows:
         if heading := row["extra"].get("section_viet"):
             catalog[normalized(heading)].update(row["extra"]["viet_pdf_pages"])
     headings = []
-    volume_end = max(
-        (index for index, line in enumerate(layout.lines) if VOLUME_END.search(normalized(line.text))),
-        default=len(layout.lines),
-    )
+    closings = [index for index, line in enumerate(layout.lines) if VOLUME_END.search(normalized(line.text))]
+    volume_end = closings[-1] if closings else len(layout.lines)
     index = 0
     while index < len(layout.lines):
         first = layout.lines[index]
@@ -141,6 +142,26 @@ def section_scopes(layout, rows):
             heading_text = first.text
         if not uppercase_heading(heading_text):
             index += 1
+            continue
+        previous_close = bisect_left(closings, index) - 1
+        if (
+            previous_close >= 0 and first.page <= layout.lines[closings[previous_close]].page + 1
+            and VOLUME_HEADING.match(normalized(first.text))
+        ):
+            stop = index + 1
+            if stop < len(layout.lines):
+                line = layout.lines[stop]
+                if (line.page, line.paragraph) == (first.page, first.paragraph) and VOLUME_CREDIT.fullmatch(
+                    normalized(line.text),
+                ):
+                    stop += 1
+            printed = " ".join(line.text for line in layout.lines[index:stop])
+            source = Citation(
+                f"{printed.capitalize()} [tr. {first.page}]", printed, 0, 0, False,
+                kind="layout_section", heading_page=first.page,
+            )
+            headings.append((layout.starts[index], layout.starts[stop], source, True))
+            index = stop
             continue
         parts = []
         best = None
@@ -174,10 +195,15 @@ def section_scopes(layout, rows):
         index = stop
     ends = [heading[0] for heading in headings]
     ends.append(layout.starts[-1])
-    return [
-        Scope(start, end, source, printed_only=printed_only)
-        for (_, start, source, printed_only), end in zip(headings, ends[1:], strict=True)
-    ]
+    boundaries = [layout.starts[index] for index in closings]
+    scopes = []
+    for (_, start, source, printed_only), end in zip(headings, ends[1:], strict=True):
+        next_close = bisect_left(boundaries, start)
+        if next_close < len(boundaries):
+            end = min(end, boundaries[next_close])
+        if start < end:
+            scopes.append(Scope(start, end, source, printed_only=printed_only))
+    return scopes
 
 
 def verse_scopes(layout, located, sections, inherited):
