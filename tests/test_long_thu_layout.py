@@ -352,8 +352,8 @@ class LayoutSourceTests(unittest.TestCase):
 
     def test_volume_introduction_is_separate_from_the_previous_sections(self):
         first, second = "VIỆC LÀM VƯỜN", "CÁCH GIEO HẠT"
-        title = "II - QUYỂN 2 - CHỨC QUỐC HỌC TẤN SĨ"
-        credit = "(Ông Vương Nhựt Hưu Soạn)"
+        title = "II - QUYỂN 2 - CHỨC QUỐC HỌC TẤN SĨ (Ông Vương Nhựt Hưu"
+        credit = "Soạn)"
         closing = "HẾT QUYỂN MỘT"
         pages = {
             1: page(("1. " + first, 56, 1), ("Hãy giữ hạt giống.", 28, 2)),
@@ -378,6 +378,7 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertNotIn("closing", layout.section_sources)
         self.assertNotIn("title", layout.section_sources)
         self.assertEqual(sources["opening"][0].marker, title + " " + credit)
+        self.assertEqual(sources["opening"][0].work, "Quyển 2 [tr. 2]")
         self.assertEqual(layout.section_sources["quotation"], sources["opening"])
         self.assertEqual(sources["quotation"], (quote, 2))
         self.assertEqual(sources["new"][0].marker, "1. " + second)

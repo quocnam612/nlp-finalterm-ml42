@@ -14,7 +14,7 @@ LAYOUT_KINDS = {"layout_section", "layout_verse", "layout_story"}
 SECTION_NUMBER = re.compile(r"^\s*\d{1,2}\s*[.)]\s*")
 VOLUME_NUMBER = r"(?:\d+|một|hai|ba|bốn|tư|năm|sáu|bảy|tám|chín|mười)"
 VOLUME_END = re.compile(rf"\bhết quyển {VOLUME_NUMBER}$")
-VOLUME_HEADING = re.compile(rf"^(?:[ivxlcdm]+ )?quyển {VOLUME_NUMBER} chức quốc học tấn sĩ\b")
+VOLUME_HEADING = re.compile(rf"^(?:[ivxlcdm]+ )?quyển ({VOLUME_NUMBER}) chức quốc học tấn sĩ\b")
 VOLUME_CREDIT = re.compile(r"^(?:(?:\w+ ){1,6})?soạn(?: lời)?$")
 HEADING_QUALIFIER = re.compile(r"\s+\([^()]+\)\s*$")
 PARAGRAPH_GAP = 28
@@ -136,17 +136,10 @@ def section_scopes(layout, rows):
     index = 0
     while index < len(layout.lines):
         first = layout.lines[index]
-        if index > volume_end:
-            heading_text = HEADING_QUALIFIER.sub("", first.text)
-        else:
-            heading_text = first.text
-        if not uppercase_heading(heading_text):
-            index += 1
-            continue
         previous_close = bisect_left(closings, index) - 1
         if (
             previous_close >= 0 and first.page <= layout.lines[closings[previous_close]].page + 1
-            and VOLUME_HEADING.match(normalized(first.text))
+            and (volume := VOLUME_HEADING.match(normalized(first.text)))
         ):
             stop = index + 1
             if stop < len(layout.lines):
@@ -157,11 +150,15 @@ def section_scopes(layout, rows):
                     stop += 1
             printed = " ".join(line.text for line in layout.lines[index:stop])
             source = Citation(
-                f"{printed.capitalize()} [tr. {first.page}]", printed, 0, 0, False,
+                f"Quyển {volume[1]} [tr. {first.page}]", printed, 0, 0, False,
                 kind="layout_section", heading_page=first.page,
             )
             headings.append((layout.starts[index], layout.starts[stop], source, True))
             index = stop
+            continue
+        heading_text = HEADING_QUALIFIER.sub("", first.text) if index > volume_end else first.text
+        if not uppercase_heading(heading_text):
+            index += 1
             continue
         parts = []
         best = None
