@@ -748,6 +748,31 @@ Khi gợi ý yêu cầu bản dịch hoặc một quan niệm được thuật l
 
 Lượt chấm lại ở `af904e8` đưa 05-A từ trang 31 về đúng bản dịch ở trang 32 và 05-B từ trang 30 về đúng đoạn nêu quan niệm ở trang 29. Cả hai bản ghi khớp chú giải. Dự đoán của 94 câu còn lại giống lượt trước. Chín lỗi còn lại đều đúng trang và sai bản ghi trong phần chính. Điểm 87/96 (90,6%) là kết quả chấm lại trên cùng bộ 96 câu.
 
+#### Chấm lại sau khi đối chiếu các vế liền nhau trên cùng trang
+
+Trong chín lỗi ở lượt trước, tám bản ghi chuẩn nằm liền kề bản ghi được chọn. Nhiều gợi ý nhắc cả bối cảnh và điều cần tìm. Ví dụ, ở 10-B, bản ghi được chọn nói hoa sen xuất hiện, còn vế sau mới kể việc thoát khỏi luân hồi. Ở 14-A, số người được khuyên nằm ở vế trước và phước đức của người khuyên nằm ở vế tiếp theo. Ứng viên chuẩn của 14-A vắng trong top 5, vì vậy mở rộng đến bản ghi liền kề giúp đưa vế này vào phép so sánh.
+
+Bước mới tách chi tiết được hỏi khỏi phần dẫn của gợi ý. Qwen chấm riêng bản ghi với chi tiết đó và chấm lại khi có các vế liền kề làm ngữ cảnh. Hệ thống chỉ đổi bản ghi nếu điểm đối chiếu trực tiếp tăng và có thêm tín hiệu xác nhận. Phạm vi so sánh là bản ghi liền trước hoặc liền sau thuộc cùng nguồn và cùng trang. Nếu một bước trước đã đổi bản ghi sau khi xác minh chi tiết cụ thể, bước này giữ kết quả đó. Vế trước còn dang dở chỉ được dùng làm đáp án thay thế khi gợi ý yêu cầu chính phần dẫn vào ý kế tiếp.
+
+Thử nghiệm bước mới trên đầu ra đã lưu của bộ 72 câu giữ 72/72 đường dẫn. Trên bộ 36 câu, bản thử cho phép quay về vế dẫn làm giảm điểm xuống 33/36. Điều kiện kiểm tra vế dang dở khôi phục 36/36 trên cùng đầu ra. Hai phép kiểm tra này chạy lại bước chọn bản ghi với checkpoint đã ghim.
+
+| Chỉ số trên cùng 96 câu | Lượt trước | Sau đối chiếu các vế |
+| --- | ---: | ---: |
+| Đúng phương án và trang | 96/96 | 96/96 |
+| Khớp đường dẫn | 87/96 | **93/96** |
+| Khớp đường dẫn nối qua trang | 57/62 | 61/62 |
+| Khớp đường dẫn ở phần chính | 79/88 | 85/88 |
+| Khớp đường dẫn ở phần cuối sách | 8/8 | 8/8 |
+| Bản ghi chuẩn trong top 5 | 94/96 | 95/96 |
+
+Lượt chạy toàn bộ ở `091bb95` dùng cùng chú giải, corpus, PDF và Qwen3-Reranker-0.6B. Sáu câu được sửa là 10-B, 14-A, 14-B, 17-A, 34-A và 35-A. Dự đoán của 90 câu còn lại giống lượt trước. Điểm 93/96 (96,9%) đo kết quả chấm lại trên cùng bộ câu hỏi.
+
+| Câu còn sai | Trang PDF | Bản ghi được chọn và bằng chứng chuẩn |
+| --- | ---: | --- |
+| 28-B | 121 | Chọn việc lặp lại lời niệm. Bản ghi liền sau mới nêu kết quả ngủ yên về sau. |
+| 42-B | 135 | Chọn việc thuật lại giấc mộng. Lời răn về của bất nghĩa nằm xa hơn trên cùng trang và vẫn vắng khỏi top 5. |
+| 44-A | 137 | Chọn lời giải thích vì sao người đó làm điều sai. Bản ghi liền sau mới trực tiếp khuyên thương xót họ. |
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -859,7 +884,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_72.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lượt phân biệt lời thoại và lời kể ở `a311261` lưu tại `runs/long-thu-holdout-96-narrated-outcome/`. Lệnh hiện tại lưu lượt xác minh vai trò ở trang liền kề vào `runs/long-thu-holdout-96-evidence-form/`.
+Lượt đầu của bộ 96 câu dùng mã ở commit `6eaa719` và lưu tại `runs/long-thu-holdout-96-frozen/`. Lượt chấm lại sau khi sửa phạm vi cuối sách ở `a9e366a` lưu tại `runs/long-thu-holdout-96-printed-scopes/`. Lượt phân biệt lời thoại và lời kể ở `a311261` lưu tại `runs/long-thu-holdout-96-narrated-outcome/`. Lượt xác minh vai trò ở trang liền kề của `af904e8` lưu tại `runs/long-thu-holdout-96-evidence-form/`. Lệnh hiện tại lưu lượt đối chiếu các vế trên cùng trang vào `runs/long-thu-holdout-96-adjacent-verified/`.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/out/corpus.jsonl \
