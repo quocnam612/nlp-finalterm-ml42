@@ -847,6 +847,34 @@ Cả bốn câu lỗi gán nguồn đã khớp đường dẫn. Hai câu 14-B v�
 
 Câu 02-A đã đúng phương án và trang 20. Nó thuộc nhóm năm câu đúng trang nhưng lấy sai bản ghi, cùng với 05-B, 18-A, 19-A và 23-A. Hai câu lệch trang là 04-B (29 thay vì 27) và 11-A (34 thay vì 35). Điểm 41/48 phản ánh lượt chấm lại trên chính bộ đã dùng để phân tích lỗi. Áp dụng riêng bước mới lên đầu ra đã lưu của hai bộ cũ cho kết quả 72/72 và 96/96 đường dẫn.
 
+#### Chấm lại sau khi xác minh bản ghi đích trong mục in
+
+Sau khi chọn phương án và mục in, hệ thống xét các bản ghi gần nhất theo điểm từ vựng trên toàn mục cùng những ứng viên đã truy hồi. Với gợi ý yêu cầu một dạng bằng chứng cụ thể, hệ thống kiểm tra dấu hiệu ngay trong PDF, như mục liệt kê, lời định nghĩa có thứ tự, câu kệ hoặc dòng ký tên. Với gợi ý diễn đạt nội dung, Qwen đối chiếu bản ghi đứng riêng và bản ghi kèm vế trước. Chạy lại phép chấm với bản ghi bị ẩn cho biết liệu chi tiết đã có sẵn ở vế trước. Bước này có thể đổi bản ghi đích và trang trong cùng mục in.
+
+Lượt chạy đầu cuối ở `5d9e17e` dùng bộ 48 câu và checkpoint Qwen ban đầu. Cấu hình trước và sau bước xác minh được chấm trong cùng lượt chạy.
+
+| Độ đo | Sau sửa nguồn | Sau xác minh bản ghi |
+| --- | ---: | ---: |
+| Đúng phương án | 48/48 | **48/48** |
+| Đúng phương án và trang PDF | 46/48 | **48/48** |
+| Khớp đường dẫn bằng chứng | 41/48 | **48/48** |
+| Khớp đường dẫn khi hai trang liền kề | 28/32 | **32/32** |
+| Khớp đường dẫn khi cách ít nhất hai trang | 13/16 | **16/16** |
+
+| Câu | Trang trước | Trang sau | Bằng chứng đích |
+| --- | ---: | ---: | --- |
+| 02-A | 20 | 20 | Lời nhắc xưng danh hiệu Phật để thoát luân hồi |
+| 04-B | 29 | 27 | Câu phân biệt pháp thế gian và pháp xuất thế gian |
+| 05-B | 32 | 32 | Lời tác giả kể về những người tu Tiên ông từng biết |
+| 11-A | 34 | 35 | Định nghĩa Sanh Báo và trường hợp tạo nghiệp đời này, chịu quả đời sau |
+| 18-A | 127 | 127 | Đầu danh sách các phép bố thí, có tài thí và pháp thí |
+| 19-A | 136 | 136 | Vế kệ nêu trường hợp tu huệ mà thiếu tu phước |
+| 23-A | 151 | 151 | Dòng quê quán và ký tên của người chép lời mộng ký |
+
+Ở câu 04-B, trang 28 cũng nhắc cả pháp thế gian lẫn pháp xuất thế gian trong đoạn so sánh Phật giáo với Nho giáo. Chú giải chọn câu phân loại đứng riêng ở trang 27. Đây là trường hợp hai đoạn gần nghĩa mà phép chấm khớp bản ghi phân biệt dựa trên vị trí và vai trò trong văn bản.
+
+Áp dụng riêng bước xác minh mới trên đầu ra đã lưu của các bộ 72 và 96 câu cho kết quả 72/72 và 96/96 đường dẫn. Điểm 48/48 đến từ lượt chấm lại trên chính bộ đã dùng để phân tích lỗi.
+
 ### Đối chiếu yêu cầu cuối kỳ
 
 Phần thực nghiệm có dữ liệu tiếng Việt kế thừa giữa kỳ, baseline, độ đo tự động cho trang và đường dẫn, ablation và ví dụ lỗi. Yêu cầu LM không quy định số câu tối thiểu hay mức điểm chính xác bắt buộc. Bản báo cáo HCMUS giữ mẫu giữa kỳ theo yêu cầu của nhóm. Quy cách nộp chính thức yêu cầu báo cáo tiếng Anh theo ACL Short Paper, tối đa bốn trang nội dung chính, và liên kết Google Drive tới gói mã, dữ liệu và notebook. [Yêu cầu học phần](../LM-code_requirements.pdf)
@@ -965,7 +993,7 @@ uv run --locked --extra models python scripts/long_thu_holdout_96.py ../group1/o
   --checkpoint "$ml42_checkpoint"
 ```
 
-Lượt đầu trên bộ 48 câu dùng mã ở `c8799f3` và lưu đầu ra ở `runs/long-thu-hard-48-frozen/`. Lệnh hiện tại lưu lượt chấm lại với liên kết đến mục in ở `runs/long-thu-hard-48-section-contained/`.
+Lượt đầu trên bộ 48 câu dùng mã ở `c8799f3` và lưu đầu ra ở `runs/long-thu-hard-48-frozen/`. Lượt nối qua mục in ở `2514cea` lưu tại `runs/long-thu-hard-48-section-contained/`. Lệnh hiện tại lưu lượt xác minh bản ghi đích tại `runs/long-thu-hard-48-record-verified/`, kèm kết quả trước và sau bước này.
 
 ```sh
 uv run --locked --extra models python scripts/long_thu_hard_48.py ../group1/out/corpus.jsonl \
