@@ -7,7 +7,8 @@ from long_thu_evidence import (
     EvidenceView, adjacent_gain, adjacent_request, anchor_checks, clue_clauses, contrast_checks, contrast_gain,
     detail_gain, detail_request,
     discourse_checks, discourse_gain,
-    endpoint_clue, endpoint_gain, evidence_views, has_requested_form, narrated_outcome, ordered_details,
+    endpoint_clue, endpoint_gain, evidence_views, explicit_role_gain, explicit_role_request, fulfills_explicit_role,
+    has_requested_form, narrated_outcome, ordered_details, should_verify_role,
     ordered_evidence_checks, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
     prefer_aligned_verse, proposition_check,
     proposition_gain, speech_gain, speech_role,
@@ -103,6 +104,27 @@ class LayoutSourceTests(unittest.TestCase):
         self.assertGreater(adjacent_gain(current, (-4, 2, 5)), 0)
         self.assertLessEqual(adjacent_gain(current, (-4, 2, 3)), 0)
         self.assertLessEqual(adjacent_gain(current, (1, -2, 5)), 0)
+
+    def test_lasting_outcome_follows_an_action(self):
+        cue = "vế kể kết quả lâu dài sau khi tập luyện lần nữa"
+        self.assertEqual(explicit_role_request(cue)[0], "outcome")
+        self.assertTrue(should_verify_role("outcome", "Hôm sau người ấy tập như lần trước,", ""))
+        self.assertTrue(fulfills_explicit_role("outcome", "Từ đó ông ngủ ngon.", ""))
+        self.assertFalse(fulfills_explicit_role("outcome", "Đêm đó ông ngủ ngon.", ""))
+
+    def test_advice_requires_a_directive_and_not_a_condition(self):
+        self.assertTrue(should_verify_role("advice", "Vì thấy người ấy lầm đường.", ""))
+        self.assertTrue(fulfills_explicit_role("advice", "Ta phải giúp người ấy.", ""))
+        self.assertFalse(fulfills_explicit_role("advice", "Phải chi người ấy biết đường.", ""))
+
+    def test_lesson_requires_a_conclusion_with_topic_support(self):
+        cue = "lời rút ra từ câu chuyện, nhắc phải đề phòng lửa"
+        self.assertEqual(explicit_role_request(cue), ("lesson", "lửa"))
+        self.assertTrue(fulfills_explicit_role("lesson", "Một đốm lửa có thể cháy cả nhà.", "Từ đó ta thấy:"))
+        self.assertFalse(fulfills_explicit_role("lesson", "Nhà bị cháy.", "Hôm sau nghe tin,"))
+        self.assertFalse(fulfills_explicit_role("lesson", "Từ đó ta thấy:", ""))
+        self.assertGreater(explicit_role_gain("lesson", (-6,), (-2,)), 0)
+        self.assertLessEqual(explicit_role_gain("lesson", (-6,), (-5,)), 0)
 
     def test_endpoint_context_must_add_evidence_beyond_the_lead_in(self):
         cue = "vế nêu kết quả, sau khi nhắc việc chuẩn bị"

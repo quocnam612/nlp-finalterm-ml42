@@ -15,7 +15,7 @@
     "data/long-thu-extended-50.tsv": "a19f915e706a7ec779c60d3044041a7899e651674d7b6361f61b1773e712b9b8",
     "data/long-thu-diverse-64.tsv": "9ae166a272ec37744212457828c08c40aeca277afac19c62d5cea5d68d15d17e",
     "data/long-thu-boundary-32.tsv": "62928f721376e9207b8cc7e756e188c244e3f65741e7f0368e11225622432464",
-    "data/long-thu-attribution-lock.json": "e4c50acfc9c157adf585925d188af9d4afbcb044e5e4f12bbb6a0f82b113de79",
+    "data/long-thu-attribution-lock.json": "be79879640244283cfefa18dafcd9486453e0e3191c56df5d05d306ee2abe025",
     "data/long-thu-test-lock.json": "050c51dd444dee74ed957b11fa5774f2c62d7316895d49d05060b02df0a5bc7d",
     "scripts/long_thu_generalization.py": "72d99dde8bd1b8221ea25a5f82956568ae161c9145a7d2ed44d0851c5340e6e0",
     "scripts/long_thu_independent.py": "eee744697053f7f5fc6c0bd0143256b88f2192ab0a76bacabfd15ec75e01bb68"

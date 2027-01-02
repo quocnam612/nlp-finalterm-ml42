@@ -764,6 +764,84 @@ def adjacent_gain(current, alternative):
     )
 
 
+SUSTAINED_OUTCOME_CUE = re.compile(r"\b(?:kết quả|hiệu quả|tác dụng) (?:lâu dài|bền lâu|kéo dài|về lâu dài)\b")
+DIRECT_ADVICE_CUE = re.compile(r"^(?:lời|vế|câu|đoạn) khuyên\b")
+LESSON_CUE = re.compile(r"^(?:lời rút ra|bài học)\b")
+LESSON_TOPIC = re.compile(r"^(?:nhắc )?(?:phải )?(?:dè chừng|cẩn thận với|tránh|đề phòng)\s+")
+PERSISTENT_TIME = re.compile(
+    r"^(?:từ (?:đây|đó|bấy giờ|hôm ấy)|kể từ (?:đó|ngày ấy)|về sau|suốt đời)\b",
+)
+DIRECT_ADVICE = re.compile(r"^(?:(?:vậy )?(?:ta|chúng ta|người ta) )?(?:nên|phải(?! chi)|cần|hãy|chớ|đừng)\b")
+CAUSAL_LEAD = re.compile(r"^(?:vì|bởi|sở dĩ)\b")
+INFERENCE_LEAD = re.compile(
+    r"^(?:do|từ|bởi) (?:đây|đó) (?:mà )?(?:(?:xem|xét|suy) (?:đây|đó)|(?:ta )?(?:thấy|biết)(?: rằng)?)\b",
+)
+ROLE_CONTENT_INSTRUCTION = (
+    "Does the marked record reflect the Vietnamese clue? Use preceding words to identify the person, situation, "
+    "or cause. Accept old Vietnamese and indirect paraphrases. For a lesson, distinguish the general lesson from "
+    "an example. For advice, distinguish the action recommended from the reason for it."
+)
+SUSTAINED_OUTCOME_INSTRUCTION = (
+    "Does the Vietnamese record state a continuing result or condition from that time onward? "
+    "Answer no for a single occurrence, a condition, or a description of the action that led to the result."
+)
+DIRECT_ADVICE_INSTRUCTION = (
+    "Does the passage recommend the action in the clue? A directive that one should or must act counts as advice. "
+    "A causal explanation of why someone acts does not count as a recommendation. "
+    "Accept different wording with the same meaning."
+)
+LESSON_TOPIC_INSTRUCTION = (
+    "Does the Vietnamese sentence concern the kind of action, object or state in the query? Match meaning even "
+    "if it names a general principle without explaining it. Accept literary and classical Vietnamese wording."
+)
+
+
+def explicit_role_request(cue):
+    """Identify cues whose requested discourse role can be verified in the printed prose."""
+    key = normalized(cue)
+    if SUSTAINED_OUTCOME_CUE.search(key):
+        return "outcome", "kết quả duy trì về sau"
+    if DIRECT_ADVICE_CUE.match(key):
+        return "advice", (adjacent_request(cue) or (cue, False))[0]
+    if LESSON_CUE.match(key):
+        return "lesson", LESSON_TOPIC.sub("", LESSON_LEAD.sub("", cue))
+    return None
+
+
+def should_verify_role(kind, text, before):
+    """Revisit an action, explanation, or narrative detail that lacks the requested role."""
+    if kind == "outcome":
+        return text.rstrip().endswith(",") and not PERSISTENT_TIME.match(normalized(text))
+    if kind == "advice":
+        return bool(CAUSAL_LEAD.match(normalized(text)))
+    return not fulfills_explicit_role(kind, text, before)
+
+
+def fulfills_explicit_role(kind, text, before):
+    key = normalized(text)
+    if kind == "outcome":
+        return bool(PERSISTENT_TIME.match(key))
+    if kind == "advice":
+        return bool(DIRECT_ADVICE.match(key))
+    if marker := INFERENCE_LEAD.match(key):
+        return len(key[marker.end():].split()) >= 3
+    return before.rstrip().endswith((",", ":")) and bool(INFERENCE_LEAD.fullmatch(normalized(before)))
+
+
+def explicit_role_prompts(kind, cue, focus, anchor, before):
+    if kind == "lesson":
+        return ((LESSON_TOPIC_INSTRUCTION, focus, anchor),)
+    document = f"Phần trước: {before[-400:]}\nBản ghi: {anchor}"
+    instruction = SUSTAINED_OUTCOME_INSTRUCTION if kind == "outcome" else DIRECT_ADVICE_INSTRUCTION
+    return ((instruction, focus, document), (ROLE_CONTENT_INSTRUCTION, cue, document))
+
+
+def explicit_role_gain(kind, current, alternative):
+    if kind == "lesson":
+        return min(alternative[0] + 3, alternative[0] - current[0] - 2)
+    return min(alternative)
+
+
 def verse_views(layout, scopes, positions, sources):
     """Describe each verse record and pair gloss lines only in a balanced printed block."""
     by_work = defaultdict(list)

@@ -18,7 +18,8 @@ from long_thu_evidence import (
     CLAUSE_INSTRUCTION, DETAIL_FORMS, adjacent_gain, adjacent_prompts, adjacent_request,
     anchor_checks, clause_document, clue_clauses, contrast_checks, contrast_gain,
     detail_gain, detail_prompts, detail_request, discourse_checks, discourse_gain,
-    endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, has_requested_form, narrated_outcome, TURN_START,
+    endpoint_clue, endpoint_gain, endpoint_prompts, evidence_views, explicit_role_gain, explicit_role_prompts,
+    explicit_role_request, fulfills_explicit_role, has_requested_form, narrated_outcome, should_verify_role, TURN_START,
     ordered_details, ordered_evidence_checks, prefer_aligned_verse, verify_anchor, verify_clauses, verify_ordered_page,
     PRECEDING_INSTRUCTIONS, PROPOSITION_INSTRUCTION, SENTENCE_END, SPEECH_INSTRUCTION,
     comparison_prompts, explanation_prompts, preceding_comparison, preceding_documents, preceding_gain, preceding_in_paragraph,
@@ -50,6 +51,7 @@ LAYOUT_DISCOURSE_METHOD = "joint_context_qwen_layout_discourse_verified"
 LAYOUT_ENDPOINT_METHOD = "joint_context_qwen_layout_endpoint_verified"
 LAYOUT_DETAIL_METHOD = "joint_context_qwen_layout_detail_verified"
 LAYOUT_ADJACENT_METHOD = "joint_context_qwen_layout_adjacent_verified"
+LAYOUT_EXPLICIT_ROLE_METHOD = "joint_context_qwen_layout_explicit_role_verified"
 SECTION_EVIDENCE_INSTRUCTION = (
     "Given a Vietnamese paraphrase, retrieve the original passage that directly supports it. "
     "The passage may use older spellings, classical Buddhist terms, or Sino-Vietnamese equivalents of modern words."
@@ -1248,6 +1250,74 @@ def evaluate_adjacent_records(traces, rows, sources, graph, labels, records, loc
         save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
 
 
+def evaluate_explicit_roles(traces, rows, sources, graph, labels, records, locators, checkpoint, layout, spans):
+    """Find same-page prose that performs the discourse role requested by the clue."""
+    previous, method = LAYOUT_ADJACENT_METHOD, LAYOUT_EXPLICIT_ROLE_METHOD
+    positions = {row["id"]: index for index, row in enumerate(rows)}
+    by_source = defaultdict(list)
+    for record, source in sources.items():
+        by_source[source].append(record)
+
+    def printed_prefix(record):
+        index = positions[record]
+        if not index or record not in spans:
+            return ""
+        prior = rows[index - 1]
+        if sources.get(prior["id"]) != sources[record]:
+            return ""
+        prefix = preceding_in_paragraph(layout, spans[record][0]).rstrip()
+        return prior["viet"] if prefix.endswith(normalized(prior["viet"])) else ""
+
+    pools, prompts = {}, {}
+    for row in traces:
+        linked = row["linked_records"].get(previous, {})
+        for choice in row["choices"]:
+            cue, label = choice["text"], choice["label"]
+            selected = linked.get(label)
+            request = explicit_role_request(cue)
+            if request is None or selected is None or sources[selected][0].kind != "layout_section":
+                continue
+            kind, focus = request
+            if not should_verify_role(kind, records[selected]["viet"], printed_prefix(selected)):
+                continue
+            source = sources[selected]
+            index = positions[selected] + 1
+            pool = by_source[source] if kind == "lesson" else [item["id"] for item in rows[index:index + 1]]
+            candidates = [
+                record for record in pool if record not in (row["topic"], selected) and sources.get(record) == source
+                and (kind == "lesson" or printed_prefix(record))
+                and fulfills_explicit_role(kind, records[record]["viet"], printed_prefix(record))
+            ]
+            if not candidates:
+                continue
+            pools[row["id"], label] = kind, candidates
+            for record in (selected, *candidates):
+                if (cue, record) not in prompts:
+                    prompts[cue, record] = explicit_role_prompts(
+                        kind, cue, focus, records[record]["viet"], printed_prefix(record),
+                    )
+
+    support = {}
+    if prompts:
+        scores = iter(score_compatibility(chain.from_iterable(prompts.values()), checkpoint, 32))
+        support = {key: tuple(islice(scores, len(checks))) for key, checks in prompts.items()}
+    for row in traces:
+        row["methods"][method] = row["methods"][previous]
+        row["retrieved"][method] = row["retrieved"][previous]
+        if previous not in row["linked_records"]:
+            continue
+        choices = [{**item, "record": row["linked_records"][previous][item["label"]]} for item in row["choices"]]
+        revised = []
+        for item in choices:
+            cue, selected = item["text"], item["record"]
+            kind, candidates = pools.get((row["id"], item["label"]), (None, ()))
+            gains = {record: explicit_role_gain(kind, support[cue, selected], support[cue, record])
+                     for record in candidates}
+            best = max(gains, key=gains.get, default=selected)
+            revised.append({**item, "record": best if gains.get(best, 0) > 0 else selected})
+        save_layout_revision(row, previous, method, choices, revised, graph, labels, records, locators, sources)
+
+
 def score_layout_prediction(result, row, path, sources):
     result["correct"] = result["choice"] == row["correct_choice"] and result["answer"] == row["answer"]
     gold = row["path"]
@@ -1649,6 +1719,7 @@ def run(args):
         evaluate_requested_details(traces, rows, sources, graph, labels, records, locators, args.checkpoint,
                                    layout, positions)
         evaluate_adjacent_records(traces, rows, sources, graph, labels, records, locators, args.checkpoint)
+        evaluate_explicit_roles(traces, rows, sources, graph, labels, records, locators, args.checkpoint, layout, positions)
 
     outcomes = {}
     for method in traces[0]["methods"]:
